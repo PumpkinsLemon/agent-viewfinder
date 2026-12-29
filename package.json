@@ -1,9 +1,9 @@
 {
-  "name": "codex-context",
-  "version": "0.4.0",
+  "name": "agent-viewfinder",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "Local Codex context insights and recorded tool call traces.",
+  "description": "Agent Viewfinder compares local coding agent sessions, token usage and tool calls.",
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node cli.mjs serve",
@@ -11,6 +11,7 @@
     "test": "node --test tests/*.test.mjs",
     "check": "node scripts/check.mjs",
     "package": "node scripts/package.mjs",
+    "universal": "node scripts/universal.mjs && node scripts/test-universal.mjs",
     "marketplace": "node scripts/marketplace.mjs"
   },
   "license": "MIT"

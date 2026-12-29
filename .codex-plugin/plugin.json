@@ -1,18 +1,18 @@
 {
-  "name": "codex-context",
-  "version": "0.4.0",
-  "description": "Inspect local Codex sessions. 查看本机 Codex 会话用量与工具调用。",
+  "name": "agent-viewfinder",
+  "version": "0.6.0",
+  "description": "Inspect local Codex, Antigravity, Claude Code and Gemini CLI sessions. 查看本机多种智能体的会话与用量。",
   "license": "MIT",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "requires_local_executor": true,
   "interface": {
-    "displayName": "Codex Context",
-    "shortDescription": "Session stats · 会话统计",
-    "longDescription": "Explore token usage, tool calls and skill reads in local Codex sessions. 查看本机 Codex 会话的 Token 用量、工具调用和技能读取。",
+    "displayName": "Agent Viewfinder",
+    "shortDescription": "Agent sessions · 多智能体会话",
+    "longDescription": "Compare token usage, call times and skill reads across local agent sessions. 用 Agent 取景器对比不同智能体的 Token 用量、调用耗时和技能读取。",
     "category": "Developer Tools",
     "capabilities": ["Interactive"],
-    "defaultPrompt": "Open Codex Context for this chat. 打开当前会话的 Codex Context 面板。",
+    "defaultPrompt": "Open Agent Viewfinder for this chat. 用 Agent 取景器查看当前会话。",
     "logo": "./assets/icon.svg",
     "composerIcon": "./assets/icon.svg"
   }

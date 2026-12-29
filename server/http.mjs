@@ -7,7 +7,7 @@ import { ContextError } from './store.mjs';
 export async function startDashboard(store, { port = 0 } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new ContextError('Port must be an integer from 0 to 65535.');
   const token = randomBytes(32).toString('hex');
-  const callTool = createToolHandler(store);
+  const callTool = createToolHandler(store,{preferredSource:'auto'});
   const { html, csp } = await appDocument();
   let origin;
   const authorized = value => {
@@ -46,7 +46,7 @@ export async function startDashboard(store, { port = 0 } = {}) {
     } catch (error) {
       if (error instanceof ContextError) return reply(error.code === 'NOT_FOUND' ? 404 : 400, { error: error.message });
       console.error(`Dashboard request failed: ${error.code ?? error.name}`);
-      return reply(500, { error: 'Could not read local Codex session logs.' });
+      return reply(500, { error: 'Could not read local agent session logs.' });
     }
   });
   server.requestTimeout = 15_000;

@@ -1,3 +1,4 @@
+import { open } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 
@@ -7,8 +8,14 @@ const numeric = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const stringOf = v => typeof v === 'string' && v.length ? v : undefined;
 export const validTime = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : undefined;
-const millisTime = v => numeric(v) ? new Date(v).toISOString() : undefined;
-const characterCount = text => { let n = 0; for (const _ of text) n++; return n; };
+const millisTime = v => numeric(v) && v <= 8.64e15 ? new Date(v).toISOString() : undefined;
+const characterCount = text => {
+  // Only surrogate pairs make the code point count differ from UTF-16 length.
+  let n = text.length;
+  const pairs = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
+  while (pairs.test(text)) n--;
+  return n;
+};
 export const clean = value => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined));
 
 export function usageOf(value) {
@@ -137,7 +144,7 @@ function commandInfo(command, parsed) {
   return clean({ preview, skills: skills.size ? [...skills] : undefined, dedicatedSkillRead });
 }
 
-function callInfo(tool, input, item) {
+export function callInfo(tool, input, item) {
   const name = typeof tool === 'string' ? tool.replace(/^(?:functions|collaboration)\./, '') : '';
   const category = categoryOf(name, item);
   if (category === 'command' || category === 'search') {
@@ -188,8 +195,9 @@ function linkSkillReads(calls, usage) {
 }
 
 export class RolloutParser {
-  constructor({ fallbackId, archived = false, maxMessages = 20_000 } = {}) {
+  constructor({ fallbackId, archived = false, indexOnly = false, maxMessages = 20_000 } = {}) {
     this.session = { id: fallbackId, archived, messages: [], calls: [], events: [], usage: [], turns: [], files: [], composition: [] };
+    this.indexOnly = indexOnly;
     this.maxMessages = maxMessages;
     this.line = 0;
     this.malformedLines = 0;
@@ -221,6 +229,7 @@ export class RolloutParser {
     category.characters += characters;
     category.count++;
     this.categories.set(kind, category);
+    if (this.indexOnly) return;
     if (this.session.messages.length < this.maxMessages) {
       this.session.messages.push(clean({ id, kind, text: text.slice(0, MAX_TEXT), characters, truncated: text.length > MAX_TEXT ? true : undefined, timestamp: this.timestamp, turnId: this.turnId, ...extra }));
     } else this.session.messagesTruncated = true;
@@ -229,7 +238,7 @@ export class RolloutParser {
   getCall(id, values = {}) {
     if (!id) id = `call-line-${this.line}`;
     const call = this.calls.get(id) ?? { id };
-    for (const [key, value] of Object.entries(values)) if (value !== undefined) call[key] = value;
+    for (const [key, value] of Object.entries(values)) if (value !== undefined && !(this.indexOnly && ['arguments','output'].includes(key))) call[key] = value;
     this.calls.set(id, call);
     return call;
   }
@@ -254,6 +263,8 @@ export class RolloutParser {
     if (this.timestamp && (!s.updatedAt || this.timestamp > s.updatedAt)) s.updatedAt = this.timestamp;
 
     if (record.type === 'session_meta') {
+      // A fork can carry its parent's metadata immediately after its own.
+      if (s.forkedFromId && (p.id ?? p.session_id) === s.forkedFromId) return;
       Object.assign(s, clean({
         id: stringOf(p.id) ?? stringOf(p.session_id) ?? s.id, cwd: stringOf(p.cwd),
         createdAt: validTime(p.timestamp) ?? this.timestamp,
@@ -469,7 +480,7 @@ export class RolloutParser {
   finish() {
     const s = this.session;
     for (const value of this.instructions.values()) this.addMessage('instructions', value.text, { id: value.id, timestamp: value.timestamp, turnId: undefined });
-    const recordedKinds = new Set(s.messages.map(m => m.kind));
+    const recordedKinds = new Set(this.categories.keys());
     for (const message of this.fallbackMessages) if (!recordedKinds.has(message.kind)) this.addMessage(message.kind, message.text, message);
     s.messages.sort((a, b) => (a.timestamp ?? '').localeCompare(b.timestamp ?? ''));
     s.usage = [...this.modernUsage.values()];
@@ -542,4 +553,61 @@ export async function parseRolloutFile(file, options) {
   try { for await (const line of lines) parser.push(line); }
   finally { lines.close(); stream.destroy(); }
   return parser.finish();
+}
+
+// finish() normalizes calls and appends fallback messages. Keep that work off
+// the live parser so later records can still complete an earlier call or turn.
+function snapshot(parser) {
+  const copy = Object.assign(Object.create(RolloutParser.prototype),parser);
+  copy.session = {...parser.session,messages:[...parser.session.messages],files:[...parser.session.files],events:[...parser.session.events]};
+  copy.categories = new Map([...parser.categories].map(([k,v])=>[k,{...v}]));
+  copy.seenMessages = new Set(parser.seenMessages);
+  for (const name of ['calls','turns']) copy[name] = new Map([...parser[name]].map(([k,v])=>[k,{...v}]));
+  return copy;
+}
+
+// Rollout logs are append-only. Validate identity and both boundaries before
+// resuming, and replay an unfinished last line from its original byte offset.
+export async function readGrowingRollout(entry,slot,previous,indexOnly) {
+  const handle = await open(entry.file,'r');
+  try {
+    const info = await handle.stat();
+    const {size} = info;
+    const sample = async (position,length) => {
+      const data = Buffer.alloc(length);
+      const {bytesRead} = await handle.read(data,0,length,position);
+      return data.subarray(0,bytesRead);
+    };
+    const prior = previous?.checkpoint;
+    const resume = prior && prior.dev===info.dev && prior.ino===info.ino && size>prior.size
+      && prior.offset>0 && (await sample(0,prior.head.length)).equals(prior.head)
+      && (await sample(prior.offset-prior.tail.length,prior.tail.length)).equals(prior.tail);
+    const parser = resume ? prior.parser : new RolloutParser({...entry,indexOnly});
+    if (resume) previous.checkpoint = undefined;
+    let offset = resume ? prior.offset : 0;
+    const input = handle.createReadStream({start:offset,end:Math.max(0,size-1),autoClose:false,highWaterMark:256*1024});
+    let chunks = [];
+    for await (const buffer of input) {
+      let start = 0;
+      for (let end; (end=buffer.indexOf(10,start))!==-1; start=end+1) {
+        const part = buffer.subarray(start,end);
+        const line = chunks.length ? Buffer.concat([...chunks,part]) : part;
+        parser.push(line.toString('utf8'));
+        offset += line.length+1;
+        chunks = [];
+      }
+      if (start < buffer.length) chunks.push(buffer.subarray(start));
+    }
+    const length = Math.min(4096,offset);
+    slot.checkpoint = {parser,dev:info.dev,ino:info.ino,size,offset,
+      head:await sample(0,length),tail:await sample(offset-length,length)};
+    const copy = snapshot(parser);
+    if (chunks.length) {
+      for (const name of ['instructions','modernUsage','legacyUsage','modernSnapshots','legacySnapshots','firstTokenTimes','finalAnswers']) copy[name] = new Map(parser[name]);
+      copy.fallbackMessages = [...parser.fallbackMessages];
+      copy.seenCompletions = new Set(parser.seenCompletions);
+    }
+    if (chunks.length) copy.push(Buffer.concat(chunks).toString('utf8'));
+    return copy.finish();
+  } finally { await handle.close(); }
 }

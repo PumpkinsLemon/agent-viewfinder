@@ -2,7 +2,7 @@ import { APP_NAME, APP_NAME_ZH } from './identity.mjs';
 import { sources } from './agents.mjs';
 import { ContextError } from './store.mjs';
 
-export const RESOURCE_URI = 'ui://codex-context/dashboard.html';
+export const RESOURCE_URI = 'ui://agent-viewfinder/dashboard.html';
 export const MIME_TYPE = 'text/html;profile=mcp-app';
 export { VERSION } from './identity.mjs';
 const string = { type: 'string' };

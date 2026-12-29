@@ -1,4 +1,4 @@
-// Keep the installation ID stable for upgrades.
+// Use the plugin manifest for the MCP and CLI identity.
 import { readFileSync } from 'node:fs';
 
 const manifest = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8'));

@@ -4,8 +4,7 @@ const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 // The host can change its locale while a panel is open. Keep the user's
 // preference separate from the language used for this render.
-// This storage key predates the rename. Keep existing language choices.
-const languageKey = 'codex-context.language';
+const languageKey = 'agent-viewfinder.language';
 function readLanguage() {
   try {
     const saved = localStorage.getItem(languageKey);
@@ -112,7 +111,7 @@ window.addEventListener('storage', event => {
 function send(message) { window.parent.postMessage(message, hostOrigin); }
 function hostRequest(method, params = {}) {
   return new Promise((resolve, reject) => {
-    const id = `codex-context-ui-${nextRequest++}`;
+    const id = `agent-viewfinder-ui-${nextRequest++}`;
     const timeout = setTimeout(() => { pending.delete(id); reject(new Error('The host timed out. Refresh the panel to reconnect.')); }, method==='tools/call' ? 90_000 : 15_000);
     pending.set(id, { resolve, reject, timeout });
     send({ jsonrpc: '2.0', id, method, params });

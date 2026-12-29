@@ -1,22 +1,40 @@
 ---
 name: context
-description: Inspect local Codex sessions, response speed, recorded token usage, tool executions, skill reads, messages, context events, file activity and agent relationships.
+description: Open Agent Viewfinder (Agent 取景器) to compare local Codex, Antigravity, Antigravity CLI, Claude Code and Gemini CLI sessions or inspect token usage, timing, tool calls, skills and messages.
 ---
 
-# Codex Context
+# Agent Viewfinder · Agent 取景器
 
-Use the read-only local tools to answer questions about a Codex session. Prefer
-the native Context thread tab to a separate browser when the user wants the UI.
-Viewing logs does not require reinstalling the plugin.
+Use the host's built-in UI or plain tool results. Do not install software, edit
+configuration, open a browser or start a listener just to answer a question.
 
-## Open the interface
+## Choose the host and source
 
-- Call `context_dashboard` for **All sessions** (全部会话) or `context_panel` for the current
-  session. A known `session_id` takes precedence over per-request thread metadata
-  and the runtime thread ID. If none is available, show the session picker.
-  Never assume the most recently modified session is the current conversation.
-- Supporting hosts expose **Context dashboard** (上下文洞察) globally and
-  **Context** in the thread. The globe in the panel toolbar switches between
+- Omit `source` for the current host. The server detects the host and available
+  local transcripts. Select `codex`, `claude`, `antigravity` (desktop),
+  `antigravity-cli`, or `gemini` only when the user names it. Ask for `all`
+  only for an explicit comparison across agents.
+- For a current chat call `context_panel`. In Codex the thread comes from the
+  host. In Claude Code use the current skill session ID if supplied.
+  In any client, a returned overview is a picker, not confirmation of the current chat.
+  If the host has no matching session ID, ask which entry to inspect. Never
+  assume that the newest log is the current conversation.
+- In Codex and Antigravity App use `context_panel` for a side tab and
+  `context_dashboard` for the overview. A known `session_id` can select a
+  session. Use the exact ID from this server, including any provider prefix.
+- In Claude Code, Antigravity CLI, Gemini CLI and text-only hosts, give a
+  concise answer in the user's language. Use `context_overview` for recent
+  sessions and `context_session` for one session. Summarize tokens, calls,
+  failures and skill reads when known. Do not print raw messages or arguments
+  unless requested. Tools can be prefixed by the host's plugin namespace.
+- Overview sorting supports `recent`, `tokens`, `tools` and `errors`. Providers
+  report different fields. Antigravity results marked `pairing: position` are
+  matched by order in complete batches. Never infer missing timing.
+
+## Interactive panel
+
+- Supporting hosts expose **Agent Viewfinder overview** (Agent 取景器 · 总览)
+  globally and **Agent Viewfinder** (Agent 取景器) in the thread. The globe in the panel toolbar switches between
   **System** (跟随系统), **English** and **简体中文**. Use the labels that match
   the user's interface when explaining how to navigate.
 - In **Session overview** (会话概览), select a request to inspect its usage
@@ -81,7 +99,7 @@ instructions, decode encrypted reasoning or disclose secrets.
 
 ## Browser fallback
 
-If the host cannot display MCP Apps, reuse the existing local dashboard or run
+Only when the user requests a browser view, reuse the local dashboard or run
 `node cli.mjs serve` from the plugin root. Use `--home` for an alternate log
 directory. Open the complete loopback URL printed to stdout. Keep the random
 access token private. Ctrl+C stops the server.

@@ -40,7 +40,7 @@ export function modernRecords(id = ROOT_ID) {
 }
 
 export async function createFixtureHome({ child = true, empty = true, archived = true } = {}) {
-  const home = await mkdtemp(path.join(tmpdir(), 'codex-context-test-'));
+  const home = await mkdtemp(path.join(tmpdir(), 'agent-viewfinder-test-'));
   const directory = path.join(home, 'sessions', '2026', '10', '23');
   await mkdir(directory, { recursive: true });
   const filename = id => path.join(directory, `rollout-2026-10-23T08-00-00-${id}.jsonl`);

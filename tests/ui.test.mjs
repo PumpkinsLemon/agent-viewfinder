@@ -56,3 +56,16 @@ test('output token measurements stay separate from recorded usage', () => {
   assert.equal(withTextTokens({...call,outputCharacters:undefined}).outputTextTokens,undefined);
   assert.equal(call.outputTextTokens,undefined);
 });
+
+test('Agent Viewfinder uses the same ID for plugin metadata, resources and preferences', async () => {
+  const {APP_NAME,APP_NAME_ZH,PLUGIN_ID,VERSION} = await import('../server/identity.mjs');
+  const {appDocument} = await import('../server/view.mjs');
+  const json = file => JSON.parse(readFileSync(new URL('../'+file,import.meta.url),'utf8'));
+  assert.equal(APP_NAME,'Agent Viewfinder');
+  assert.equal(APP_NAME_ZH,'Agent 取景器');
+  assert.equal(PLUGIN_ID,'agent-viewfinder');
+  assert.equal(VERSION,json('package.json').version);
+  assert.deepEqual(json('plugin.json').extensions['com.openai'].interface,json('.codex-plugin/plugin.json').interface);
+  assert.deepEqual(TOOLS.map(t=>t.name).sort(),['context_dashboard','context_fleet','context_messages','context_overview','context_panel','context_session','context_trace']);
+  assert.ok((await appDocument()).html.includes('agent-viewfinder.language'));
+});

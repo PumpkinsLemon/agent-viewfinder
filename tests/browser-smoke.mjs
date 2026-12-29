@@ -9,12 +9,13 @@ import { createFixtureHome, ROOT_ID, EMPTY_ID, record, lines, timeAt } from './f
 import { SessionStore } from '../server/store.mjs';
 import { startDashboard } from '../server/http.mjs';
 import { createToolHandler } from '../server/tools.mjs';
+import { APP_NAME, APP_NAME_ZH, VERSION } from '../server/identity.mjs';
 import { appDocument } from '../server/view.mjs';
 
 const { chromium } = await import(process.env.CONTEXT_PLAYWRIGHT_MODULE || 'playwright');
 const fixture = await createFixtureHome();
 // Fit both previews in one viewport so the fixed sidebar reaches the bottom.
-const desktop = { width: 1440, height: 1140 };
+const desktop = { width: 1440, height: 1260 };
 const timezoneId = 'Asia/Shanghai';
 const mobile = { width: 375, height: 812 };
 const narrow = { width: 320, height: 680 };
@@ -23,7 +24,7 @@ const errors = [];
 const session = id => `[data-action="open-session"][data-id="${id}"]`;
 const call = id => `[data-action="expand-call"][data-id="${id}"]`;
 const tab = (scope, id) => scope.locator(`[data-tab="${id}"]:visible`).first().click();
-const home = page => page.getByRole('button', { name: 'Codex Context 首页' }).first().click();
+const home = page => page.getByRole('button', { name: 'Agent 取景器 首页' }).first().click();
 const waitCount = (page, selector, count) => page.waitForFunction(
   ([selector, count]) => document.querySelectorAll(selector).length === count, [selector, count],
 );
@@ -42,6 +43,10 @@ async function newPage(locale) {
 
 async function checkLanguage(scope, lang, preference = 'auto') {
   await scope.locator(`html[lang="${lang}"]`).waitFor({ state: 'attached' });
+  const brand = lang === 'en' ? APP_NAME : APP_NAME_ZH;
+  assert.equal(await scope.locator('title').textContent(), brand);
+  assert.equal(await scope.locator('.brand').textContent().then(s=>s.trim()), brand);
+  assert.equal(await scope.locator('.compact-home').getAttribute('aria-label'), brand + (lang==='en' ? ' home' : ' 首页'));
   const picker = scope.getByRole('combobox', { name: lang === 'en' ? 'Language' : '语言', exact: true });
   assert.equal(await picker.inputValue(), preference);
   assert.deepEqual(await picker.locator('option').evaluateAll(opts => opts.map(o => o.value).sort()), ['auto', 'en', 'zh-CN']);
@@ -67,7 +72,7 @@ async function checkWidth(scope, name) {
   assert.ok(actual <= width + 1, `${name} overflows horizontally (${actual} > ${width})`);
   const clipped = await scope.locator('.toolbar').evaluate(bar => {
     const { left, right } = bar.getBoundingClientRect();
-    return [...bar.querySelectorAll('button, #language')].filter(el => {
+    return [...bar.querySelectorAll('button, #language, #source-filter')].filter(el => {
       const box = el.getBoundingClientRect();
       return box.width && (box.left < left - 1 || box.right > right + 1);
     }).map(el => el.id || el.dataset.action);
@@ -173,7 +178,7 @@ try {
       content: [{ text: '<img src=x onerror="window.__injected=true">' }],
     }, 21),
   ]));
-  const store = new SessionStore({ home: fixture.home, timezone: timezoneId, now: () => new Date('2026-10-23T09:00:00Z') });
+  const store = new SessionStore({ home: fixture.home, agentHome: fixture.home, timezone: timezoneId, now: () => new Date('2026-10-23T09:00:00Z') });
   dashboard = await startDashboard(store);
   browser = await chromium.launch({ headless: true, ...(process.env.CONTEXT_CHROME_BIN ? { executablePath: process.env.CONTEXT_CHROME_BIN } : {}) });
   const page = await newPage('zh-CN');
@@ -344,8 +349,10 @@ try {
       if (event.source !== frame.contentWindow) return;
       const message = event.data;
       const reply = result => frame.contentWindow.postMessage({ jsonrpc: '2.0', id: message.id, result }, '*');
-      if (message.method === 'ui/initialize') reply({ protocolVersion: '2026-01-26', hostInfo: { name: 'Codex Desktop', version: '26.1022.11436' }, hostCapabilities: { serverTools: {} }, hostContext: { theme: 'dark', locale: 'zh-CN' } });
-      else if (message.method === 'ui/notifications/initialized') {
+      if (message.method === 'ui/initialize') {
+        window.initialAppInfo = message.params.appInfo;
+        reply({ protocolVersion: '2026-01-26', hostInfo: { name: 'Codex Desktop', version: '26.1022.11436' }, hostCapabilities: { serverTools: {} }, hostContext: { theme: 'dark', locale: 'zh-CN' } });
+      } else if (message.method === 'ui/notifications/initialized') {
         frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: {} } }, '*');
         const data = await window.callLocalTool('context_panel', {}, { 'openai/threadId': sessionId });
         frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { content: [], structuredContent: data } }, '*');
@@ -358,6 +365,7 @@ try {
   }, { html, sessionId: ROOT_ID });
   const view = host.frameLocator('#view');
   await view.locator('.session-meta').first().waitFor();
+  assert.deepEqual(await host.evaluate(()=>window.initialAppInfo), {name:APP_NAME,version:VERSION});
   assert.equal(await view.locator('html').evaluate(() => {
     try { return localStorage.length; } catch (error) { return error.name; }
   }), 'SecurityError');
@@ -453,10 +461,169 @@ try {
   await writeFile(fixture.filename(timedId), lines(speedRecords(timedId)));
   await checkSpeed(store, timedId, 'en');
   await checkSpeed(store, timedId, 'zh-CN');
+  const logs = join(fixture.home,'.gemini','antigravity','brain','demo','.system_generated','logs');
+  await mkdir(logs,{recursive:true});
+  await writeFile(join(logs,'transcript.jsonl'),lines([
+    {step_index:0,type:'USER_INPUT',created_at:timeAt(1),content:'Check the build'},
+    {step_index:1,type:'PLANNER_RESPONSE',created_at:timeAt(2),input_tokens:5000,cache_read_tokens:750,output_tokens:180,model:'Gemini',tool_calls:[{name:'run_command',args:{CommandLine:'npm test'}}]},
+    {step_index:2,type:'GENERIC',created_at:timeAt(3),status:'ERROR',content:'Created At: 2026-10-23T08:00:02Z\nCompleted At: 2026-10-23T08:00:05Z\nTest failure'},
+  ]));
+  await store.scan(true);
+  assert.ok(store.sources.includes('antigravity'));
+  for (const lang of ['zh-CN','en']) {
+    const panel=await newPage(lang);
+    await panel.setViewportSize(narrow);
+    await panel.goto(dashboard.url);
+    await panel.locator('#source-filter').selectOption('all');
+    await panel.locator('.comparison').waitFor();
+    await checkWidth(panel,'Agent comparison');
+    await panel.locator('#session-sort').selectOption('tokens');
+    await panel.locator('.session-card[data-id="antigravity-demo"]').waitFor();
+    await panel.locator('.comparison [data-id="antigravity"]').click();
+    await waitCount(panel,'.session-card',1);
+    await panel.locator('.session-card').click();
+    await panel.locator('.session-summary').waitFor();
+    await checkWidth(panel,'Antigravity details');
+    await panel.locator('.slow-tools summary').click();
+    await panel.locator('[data-action="slow-call"]').click();
+    await panel.locator('.payload').last().waitFor();
+    assert.match(await panel.locator('.payload').last().innerText(),/Test failure/);
+    await panel.locator('#source-filter').selectOption('codex');
+    await panel.locator('#project-filter').waitFor();
+    await panel.close();
+  }
+  await checkAntigravity(store);
+  await previewAgents();
   assert.deepEqual(errors, []);
-  console.log('Browser QA passed: localized previews, language selection and persistence, session navigation, response speed, skill reads, trace filters, message safety, sparse data, responsive layouts, OS and MCP locale and theme changes, MCP handshake and tool proxy.');
+  console.log('Browser QA passed: Agent Viewfinder identity, agent comparison, localized previews, language selection and persistence, session navigation, response speed, skill reads, trace filters, message safety, sparse data, responsive layouts, OS and MCP locale and theme changes, MCP handshake and tool proxy.');
 } finally {
   await browser?.close();
   await dashboard?.close();
   await fixture.cleanup();
+}
+
+// Generate both guides from the same private, synthetic seven-day workspace.
+// Only the toolbar and aggregate data are in frame. No real transcripts are used.
+async function previewAgents() {
+  const demo = await createFixtureHome({child:false,empty:false,archived:false});
+  let service;
+  try {
+    const save = async (dir,file,rows) => {
+      const folder = join(demo.home,dir);
+      await mkdir(folder,{recursive:true});
+      await writeFile(join(folder,file),lines(rows));
+    };
+    const timestamp = i => new Date(Date.UTC(2026,9,17+i,7,24)).toISOString();
+    const usage = [4120,1860,5980,3520,7250,5260,4360];
+    for (const [i,input] of usage.entries()) {
+      const stamp=timestamp(i);
+      const source = ['antigravity','antigravity-cli','claude','gemini','antigravity','claude','antigravity-cli'][i];
+      if (source.startsWith('antigravity')) {
+        await save('.gemini/'+source+'/brain/test-'+i+'/.system_generated/logs','transcript.jsonl',[
+          {type:'USER_INPUT',step_index:0,created_at:stamp,content:'Review tests'},
+          {type:'PLANNER_RESPONSE',step_index:1,created_at:stamp,input_tokens:input,cache_read_tokens:1200,output_tokens:380,
+            tool_calls:[{name:'read_file',args:{Path:'/workspace/atlas/skills/review/SKILL.md'}}]},
+          {type:'GENERIC',step_index:2,created_at:stamp,status:'DONE',content:'Review changes.'},
+        ]);
+      } else if (source==='claude') {
+        await save('.claude/projects/atlas','example-'+i+'.jsonl',[
+          {type:'user',timestamp:stamp,cwd:'/workspace/atlas',message:{content:'Review tests'}},
+          {type:'assistant',timestamp:stamp,message:{id:'message',content:[{type:'tool_use',name:'Bash',input:{command:'npm test'},id:'tests'}],usage:{input_tokens:input,cache_read_input_tokens:350,output_tokens:280}}},
+          {type:'user',timestamp:stamp,message:{content:[{type:'tool_result',tool_use_id:'tests',content:'Done'}]}},
+        ]);
+      } else {
+        await save('.gemini/tmp/atlas/chats','session-demo.json',[{sessionId:'demo',messages:[
+          {type:'user',id:'ask',timestamp:stamp,content:'Review tests'},
+          {type:'gemini',id:'response',timestamp:stamp,tokens:{input,output:420,total:input+420,cached:500},content:'Done'}
+        ]}]);
+      }
+    }
+    const store=new SessionStore({home:demo.home,agentHome:demo.home,timezone:timezoneId,now:()=>new Date('2026-10-23T09:00:00Z')});
+    service=await startDashboard(store);
+    for (const lang of ['en','zh-CN']) {
+      await appendFile(join(demo.home,'session_index.jsonl'),lines([{
+        id:ROOT_ID,thread_name:lang==='en' ? 'Diagnose a failed build' : '构建诊断',
+      }]));
+      await store.scan(true);
+      const page=await newPage(lang);
+      await page.setViewportSize({width:1280,height:930});
+      await page.goto(service.url);
+      await page.locator('#source-filter').selectOption('all');
+      await waitCount(page,'.comparison .row',5);
+      await page.locator('[data-days="7"]').click();
+      await page.locator('main[aria-busy="false"] .comparison').waitFor();
+      await page.locator('.intro h1').click();
+      await page.mouse.move(1,1);
+      await page.evaluate(()=>document.fonts.ready);
+      // The chart height scales with the viewport. End in the gutter after
+      // the comparison, independent of locale, font metrics and scrollbars.
+      for (let i=0;i<4;i++) {
+        const target=await page.locator('.comparison').evaluate(el=>Math.round(el.getBoundingClientRect().bottom+20));
+        if (Math.abs(page.viewportSize().height-target) <= 2) break;
+        await page.setViewportSize({width:1280,height:target});
+      }
+      await checkLanguage(page,lang);
+      await checkWidth(page,'Agent overview '+lang);
+      assert.equal(await page.locator('#source-filter').inputValue(),'all');
+      assert.equal(await page.locator('.comparison .row').count(),5);
+      assert.ok(await page.locator('.comparison').evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
+      assert.ok(await page.locator('.library').evaluate(el=>el.getBoundingClientRect().top >= innerHeight));
+      const starts=await page.locator('.comparison .track').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().left));
+      assert.equal(new Set(starts).size,1,'Usage bars must share a baseline');
+      if (lang==='en') assert.doesNotMatch(await page.locator('main, .sidebar').allInnerTexts().then(t=>t.join(' ')), /\p{Script=Han}/u);
+      await page.screenshot({path:fileURLToPath(new URL(`../artifacts/agents-${lang}.png`,import.meta.url)),animations:'disabled'});
+      await page.setViewportSize({width:861,height:900});
+      await checkWidth(page,lang+' desktop sidebar');
+      assert.ok(await page.locator('.brand').evaluate(el=>el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right));
+      await page.setViewportSize(narrow);
+      await checkWidth(page,lang+' agent overview at 320');
+      await page.close();
+    }
+  } finally {
+    await service?.close();
+    await demo.cleanup();
+  }
+}
+
+async function checkAntigravity(store) {
+  // Render the bundled document through the standard MCP Apps bridge, never
+  // the local HTTP server. Antigravity reuses the panel for a new tool result.
+  const host = await newPage('zh-CN');
+  await host.setViewportSize({width:400,height:820});
+  const call=createToolHandler(store,{preferredSource:'antigravity'});
+  await host.exposeFunction('invokeTool',(name,args)=>call(name,args));
+  await host.setContent('<style>body{margin:0}</style><iframe id="panel" style="border:0;width:100%;height:810px"></iframe>');
+  await host.evaluate(html=>{
+    const frame=document.querySelector('#panel');
+    const send=data=>frame.contentWindow.postMessage({jsonrpc:'2.0',...data},'*');
+    window.showTool=async args=>send({method:'ui/notifications/tool-result',params:{structuredContent:await window.invokeTool('context_panel',args)}});
+    window.addEventListener('message',async e=>{
+      if(e.source!==frame.contentWindow) return;
+      const {method,id,params}=e.data;
+      if(method==='ui/initialize') send({id,result:{
+        protocolVersion:'2026-01-26',hostInfo:{name:'Antigravity',version:'2.42.0'},
+        hostCapabilities:{serverTools:{},'com.google.antigravity/ui':{entrypoints:['aux_pane','global']}},
+        hostContext:{locale:'zh-CN',theme:'light'},
+      }});
+      if(method==='ui/notifications/initialized') await window.showTool({});
+      if(method==='tools/call') send({id,result:{structuredContent:await window.invokeTool(params.name,params.arguments)}});
+    });
+    frame.srcdoc=html;
+  },(await appDocument()).html);
+  const panel=host.frameLocator('#panel');
+  await panel.locator('.session-card').waitFor();
+  assert.equal(await panel.locator('#source-filter').inputValue(),'antigravity');
+  await panel.locator('.session-card').click();
+  await tab(panel,'trace');
+  await panel.locator('.trace-trigger').click();
+  await panel.locator('.trace-detail pre').last().waitFor();
+  await host.evaluate(()=>window.showTool({}));
+  await panel.locator('.session-card').waitFor();
+  assert.equal(await panel.locator('.trace-detail').count(),0);
+  await host.evaluate(()=>window.showTool({session_id:'antigravity-demo'}));
+  await panel.locator('.session-summary').waitFor();
+  await checkWidth(panel,'Antigravity aux pane');
+  await tab(panel,'trace');
+  assert.equal(await panel.locator('.trace-trigger').getAttribute('aria-expanded'),'false');
+  await host.close();
 }

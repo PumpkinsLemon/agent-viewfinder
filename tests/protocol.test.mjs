@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { request as httpRequest } from 'node:http';
 import { SessionStore } from '../server/store.mjs';
 import { startDashboard } from '../server/http.mjs';
+import { APP_NAME, APP_NAME_ZH, VERSION } from '../server/identity.mjs';
 import { RESOURCE_URI, TOOLS } from '../server/tools.mjs';
 import { createFixtureHome, ROOT_ID, CHILD_ID, EMPTY_ID } from './fixtures.mjs';
 
@@ -28,10 +29,18 @@ test('stdio MCP initialization, discovery, calls, resource, prompts and error re
   });
   const request = (method, params) => raw({ jsonrpc: '2.0', id: ++seq, method, params });
   const init = await request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-  assert.equal(init.result.serverInfo.name, 'codex-context');
+  assert.deepEqual(init.result.serverInfo, { name:'agent-viewfinder', title:APP_NAME, version:VERSION });
+  const resources = await request('resources/list');
+  assert.equal(resources.result.resources[0].name, APP_NAME);
+  assert.equal(resources.result.resources[0].uri, 'ui://agent-viewfinder/dashboard.html');
+  const prompts = await request('prompts/list');
+  assert.equal(prompts.result.prompts[0].title, APP_NAME);
   child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   const listed = await request('tools/list'); assert.equal(listed.result.tools.length, TOOLS.length);
   assert.equal(listed.result.tools.find(t => t.name === 'context_dashboard')._meta['openai/ui'].entrypoints[0].type, 'global');
+  const titles = Object.fromEntries(listed.result.tools.map(t => [t.name,t.title]));
+  assert.ok([APP_NAME,APP_NAME_ZH].includes(titles.context_panel));
+  assert.ok(titles.context_dashboard.startsWith(titles.context_panel));
   const panel = await request('tools/call', { name: 'context_panel', arguments: {} });
   assert.equal(panel.result.structuredContent.session.id, ROOT_ID);
   const panels = await Promise.all([
@@ -58,7 +67,11 @@ test('localhost dashboard requires its token, enforces origin/host and serves th
   const f = await createFixtureHome(); t.after(f.cleanup);
   const dashboard = await startDashboard(new SessionStore({ home: f.home })); t.after(dashboard.close);
   const html = await fetch(dashboard.url);
-  assert.equal(html.status, 200); assert.match(await html.text(), /Codex Context/);
+  assert.equal(html.status, 200);
+  const document = await html.text();
+  assert.ok(document.includes('<title>Agent Viewfinder</title>'));
+  assert.ok(document.includes('Agent 取景器'));
+  assert.doesNotMatch(document, /APP_TITLE|APP_SCRIPT|APP_STYLES/);
   assert.match(html.headers.get('content-security-policy'), /sha256-/);
   assert.equal((await fetch(dashboard.origin)).status, 401);
   const options = { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${dashboard.token}` }, body: JSON.stringify({ name: 'context_session', arguments: { session_id: ROOT_ID } }) };

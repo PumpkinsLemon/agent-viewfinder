@@ -1,11 +1,11 @@
 {
   "name": "pumpkinslemon-plugins",
   "interface": {
-    "displayName": "Codex Context"
+    "displayName": "Agent Viewfinder"
   },
   "plugins": [
     {
-      "name": "codex-context",
+      "name": "agent-viewfinder",
       "source": {
         "source": "local",
         "path": "./"

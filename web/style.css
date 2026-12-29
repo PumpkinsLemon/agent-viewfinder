@@ -1,4 +1,4 @@
-/* Codex Context. System typography, semantic colors, one tint for interaction and data. */
+/* Agent Viewfinder. System typography, semantic colors, one tint for interaction and data. */
 :root {
   color-scheme: light;
   --bg: #ffffff; --bg-2: #f3f4f7; --sidebar: #f6f7f9; --elevated: #ffffff;
@@ -59,8 +59,8 @@ pre { white-space:pre-wrap; max-height:50vh; overflow:auto; user-select:text; pa
   border-right:var(--hairline) solid var(--separator); background:var(--sidebar);
 }
 .brand,.compact-home { font-weight:650; letter-spacing:-.025em; font-size:1rem; gap:10px }
-.brand { margin:16px 20px 20px; min-height:32px; flex:none }
-.brand svg,.compact-home svg:not(.symbol) { width:30px; height:30px }
+.brand { margin:16px 14px 20px 20px; white-space:nowrap; min-height:32px; flex:none }
+.brand svg,.compact-home svg:not(.symbol) { width:30px; height:30px; flex:none }
 .side-scroll { overflow:auto; padding:3px 12px 12px; flex:1 }
 .sidebar h3 { margin:26px 10px 7px; color:var(--label-2); font-size:var(--caption); font-weight:500 }
 .nav-item,.tabs button { gap:11px; min-height:37px; padding:7px 11px; margin-bottom:2px; width:100%; font-size:var(--body); text-align:left }
@@ -421,4 +421,24 @@ dialog::backdrop { background:rgb(0 0 0 / .32) }
 @media (max-width:360px) {
   .skill-row .amount { font-size:.8125rem }
   .in-host .actions { gap:0 }
+}
+
+.single-source { color:var(--label-2); font-size:var(--small); font-weight:500; white-space:nowrap }
+#source-filter { max-width:min(165px,33vw); color:var(--accent-text); background-color:var(--tint); font-weight:550 }
+.library .filters { flex-basis:615px }
+.failed-count { color:var(--danger) }
+.comparison { margin:24px 0 }
+.comparison .row { gap:12px; display:grid; grid-template-columns:minmax(0,1fr) 30% minmax(8.5em,17%) 14px }
+.comparison .row b { text-align:right; overflow-wrap:anywhere }
+.comparison .track { width:100% }
+.sync-line { position:fixed; inset:0 0 auto; z-index:9; height:2px; background:var(--accent) }
+@media(max-width:820px) { .library .filters { flex-basis:100% } }
+@media(max-width:540px) {
+  .comparison .row { grid-template-columns:minmax(0,1fr) fit-content(48%) 14px; gap:5px }
+  .comparison .track { display:none }
+  .toolbar:has(#source-filter,.single-source) .compact-home { font-size:0; gap:0 }
+  .toolbar:has(#source-filter,.single-source) .compact-home svg:not(.symbol) { display:block; width:20px; height:20px }
+  .toolbar:has(#source-filter,.single-source) .actions { min-width:0; gap:2px }
+  .toolbar:has(#source-filter,.single-source) .actions .link { max-width:62px; white-space:normal; line-height:1.15 }
+  #source-filter { min-width:0; padding-inline:3px; font-size:var(--small) }
 }

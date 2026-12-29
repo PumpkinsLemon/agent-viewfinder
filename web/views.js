@@ -31,7 +31,7 @@ function sidebar(data) {
   const turns = d?.turns || [];
   const called = new Set(d ? d.calls.map(c=>c.turnId) : []);
   return `<aside class="sidebar">
-    <button class="brand" data-action="home" aria-label="${tr('Codex Context home', 'Codex Context 首页')}">${mark}Codex Context</button>
+    <button class="brand" data-action="home" aria-label="${escape(brandName())} ${tr('home','首页')}">${mark}${escape(brandName())}</button>
     <div class="side-scroll">
       <button class="nav-item" data-action="home" aria-current="${state.view === 'overview' && !state.cwd?'page':'false'}">${icon('LayoutGrid')}${tr('All sessions', '全部会话')}</button>
       ${d ? `<h3>${tr('Current session', '当前会话')}</h3>${tabs(false)}
@@ -41,25 +41,49 @@ function sidebar(data) {
     <div class="local">${icon('ShieldCheck',16)}${tr('Local · Read-only', '本地只读')}</div>
   </aside>`;
 }
+const agentLabels = {codex:'Codex',antigravity:'Antigravity','antigravity-cli':'Antigravity CLI',claude:'Claude Code',gemini:'Gemini CLI'};
+function sourcePicker(data,s) {
+  const available = data?.sources ?? state.detail?.sources ?? state.overview?.sources ?? [];
+  if (available.length===0 || (available.length===1 && available[0]==='codex' && state.source==='codex')) return '';
+  if (available.length===1 && available[0]===state.source && !s) return `<span class="single-source">${escape(agentLabels[state.source])}</span>`;
+  const selected = s?.source || state.source;
+  const listed = new Set([...available,selected]);
+  return `<select id="source-filter" aria-label="${tr('Agent source','会话来源')}" title="${tr('Switch agent','切换 Agent')}">
+    ${s?option('current',agentLabels[selected],'current'):''}
+    ${option('all',tr('All agents','全部 Agent'),s?'current':selected)}
+    ${Object.entries(agentLabels).filter(([key])=>listed.has(key)).map(([key,label])=>option(key,s?label+tr(' sessions',' 会话'):label,s?'current':selected)).join('')}
+  </select>`;
+}
+function agentComparison(d) {
+  if (d.source!=='all' || !d.breakdown?.length) return '';
+  const max = Math.max(1,...d.breakdown.map(r=>r.tokens));
+  return `<section class="comparison"><h2>${tr('Usage by agent','按 Agent 查看用量')}</h2>
+    ${d.breakdown.map(r=>`<button class="row" data-action="source" data-id="${escape(r.source)}">
+      <span class="row-text"><strong>${escape(agentLabels[r.source])}</strong><small>${separator([countText(r.sessions,'session','sessions','个会话'),r.errors && countText(r.errors,'failure','failures','次失败')])}</small></span>
+      <span class="track" aria-hidden="true"><i style="width:${100*r.tokens/max}%"></i></span>
+      <b>${r.requests?tokenText(r.tokens):'—'}</b>${chevron}</button>`).join('')}
+    <p class="note">${tr('Recorded requests only. Token counting varies by agent.','仅统计有用量记录的请求，各 Agent 的 Token 计数方式可能不同。')}</p></section>`;
+}
 function layout() {
   const detail = state.view === 'session', data = detail ? state.detail : state.overview;
   const s = detail ? data?.session : null;
   const ribbon = s ? `<span class="truncate">${escape(baseName(s.cwd) || tr('Session', '会话'))}</span>${chevron}<b>${navLabel[state.tab]()}</b>` : `<b>${tr('All sessions', '全部会话')}</b>`;
   const toolbar = `<header class="toolbar">
     <button class="icon wide" data-action="sidebar" aria-label="${tr('Toggle sidebar', '切换侧边栏')}" aria-expanded="${!state.collapsed}" title="${tr('Toggle sidebar', '切换侧边栏')}">${icon('PanelLeft',19)}</button>
-    <button class="compact-home" aria-label="${tr('Codex Context home', 'Codex Context 首页')}" data-action="home">${detail ? icon('ChevronLeft',20)+tr('Sessions', '会话') : mark+'Codex Context'}</button>
+    <button class="compact-home" aria-label="${escape(brandName())} ${tr('home','首页')}" data-action="home">${detail ? icon('ChevronLeft',20)+tr('Sessions', '会话') : mark+escape(brandName())}</button>
     <div class="trail">${ribbon}</div>
     <div class="actions">
       ${embedded && state.boundSession && state.boundSession !== s?.id ? `<button class="link" data-action="bound">${tr('This session', '当前会话')}</button>`:''}
-      ${languagePicker()}
+      ${sourcePicker(data,s)}${languagePicker()}
       <button class="icon" data-action="refresh" aria-label="${tr('Refresh data', '刷新数据')}" title="${tr('Refresh data', '刷新数据')}">${icon('RefreshCw',17)}</button>
       ${s ? `<button class="icon" data-action="info" aria-label="${tr('Session info', '会话信息')}" title="${tr('Session info', '会话信息')}">${icon('Info',19)}</button>` : ''}
     </div></header>`;
-  const content = !data ? loading() : !s ? overview(data) : sessionView(data);
+  const content = !data || (!detail && state.source !== (data.source || 'codex') && !state.error) ? loading() : !s ? overview(data) : sessionView(data);
   return `<div class="layout ${state.collapsed?'collapsed':''} ${embedded ? 'in-host':''}">
     ${sidebar(data)}
     <div class="canvas ${s?'detail':''}">${toolbar}
-    <main id="content">
+    <main id="content" aria-busy="${!!state.busy}">
+      ${state.busy && data ? `<div class="sync-line" role="status" aria-label="${tr('Refreshing','刷新中')}"></div>` : ''}
       ${state.compatibilityNotice ? `<div class="notice">${escape(localizeError(state.compatibilityNotice))}</div>` : ''}
       ${state.error ? `<div class="error" role="alert">${escape(localizeError(state.error))} <button class="link" data-action="refresh">${tr('Retry', '重试')}</button></div>` : ''}
       ${content}
@@ -68,7 +92,7 @@ function layout() {
     </div>
     ${s ? `<dialog aria-label="${tr('Session info', '会话信息')}" id="session-info"><div class="line-head"><h2>${tr('Session info', '会话信息')}</h2><button class="icon" aria-label="${tr('Close', '关闭')}" data-action="close">${icon('X')}</button></div>
       <dl class="info">${[[tr('Title', '标题'),asTitle(s)],[tr('Session ID', '会话 ID'),s.id],[tr('Working directory', '工作目录'),s.cwd],[tr('Model', '模型'),s.model],[tr('Started', '开始时间'),s.createdAt && date(s.createdAt)],[tr('Last updated', '最近更新'),s.updatedAt && date(s.updatedAt)],[tr('Parent session', '上级会话'),s.parentId],[tr('Forked from', '派生自'),s.forkedFromId]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${k}</dt><dd>${escape(v)}</dd></div>`).join('')}</dl>
-      ${tokenFields(s.totals)}<p class="note">${tr('From local Codex session logs. Input includes cached tokens. Output includes reasoning tokens.', '数据来自本机 Codex 会话日志。缓存输入已包含在输入中，推理用量已包含在输出中。')}</p></dialog>` : ''}
+      ${tokenFields(s.totals)}<p class="note">${s.source?.startsWith('antigravity') ? tr('Input combines fresh and cached tokens. Total is input plus output. Tool results are matched by position only for complete batches.','输入包含新增与缓存读取，合计为输入加输出。仅在整批记录齐全时按顺序匹配工具结果。') : s.source && s.source!=='codex' ? tr('From local agent transcripts. Missing measurements are omitted.','来自本机 Agent 会话记录，未记录的指标留空。') : tr('From local Codex session logs. Input includes cached tokens. Output includes reasoning tokens.', '数据来自本机 Codex 会话日志。缓存输入已包含在输入中，推理用量已包含在输出中。')}</p></dialog>` : ''}
   </div>`;
 }
 function stat(label, value, action = '') {
@@ -85,21 +109,23 @@ function overview(d) {
       ${has(d.toolCount) ? stat(tr('Tool calls', '工具调用'),fmt(d.toolCount)) : ''}
       ${has(d.skillCount) ? stat(tr('Skills', '技能种类'),fmt(d.skillCount)) : ''}
       ${stat(tr('Sessions', '会话数'),fmt(count))}
-    </div>${chartSection(d.daily,true)}` : ''}
+    </div>${chartSection(d.daily,true)}${agentComparison(d)}` : ''}
     <section class="library">
       <div class="line-head"><h2>${tr('Sessions', '会话列表')}</h2>
         <div class="filters">
+          <select id="session-sort" aria-label="${tr('Sort full sessions','按完整会话排序')}">${[['recent',tr('Recent','最近活跃')],['tokens',tr('Most tokens','用量最多')],['errors',tr('Most failures','失败最多')],['tools',tr('Most calls','调用最多')]].map(([k,label])=>option(k,label,state.sort)).join('')}</select>
           ${searchInput('session-search',tr('Find a session, model or ID', '搜索会话、模型或 ID'),state.search)}
-          <select aria-label="${tr('Filter by project', '项目筛选')}" id="project-filter">${option('',tr('All projects', '所有项目'),state.cwd)}${d.projects.map(p=>option(p,baseName(p),state.cwd)).join('')}</select>
-          <label class="check"><input type="checkbox" id="archive-filter" ${state.archived?'checked':''}>${tr('Include archived', '含归档')}</label>
+          ${d.projects.length ? `<select aria-label="${tr('Filter by project', '项目筛选')}" id="project-filter">${option('',tr('All projects', '所有项目'),state.cwd)}${d.projects.map(p=>option(p,baseName(p),state.cwd)).join('')}</select>` : ''}
+          ${(state.source==='codex' || state.source==='all' && d.sources?.includes('codex')) ? `<label class="check"><input type="checkbox" id="archive-filter"  ${state.archived?'checked':''}>${tr('Include archived', '含归档')}</label>` : ''}
         </div>
       </div>
       ${count ? `<div class="sessions">${d.sessions.map(s=>`<button class="session-card row" data-action="open-session" data-id="${escape(s.id)}">
         <span class="badge-icon">${icon(s.archived?'Archive':'MessagesSquare')}</span>
         <span class="row-text"><strong class="truncate">${escape(asTitle(s))}</strong>
-        <small>${separator([escape(baseName(s.cwd)),escape(s.model),date(s.updatedAt),s.toolCount && countText(s.toolCount, 'tool call', 'tool calls', '次工具调用'),s.skillCount && countText(s.skillCount, 'skill', 'skills', '种技能'),s.archived?tr('Archived', '已归档'):''])}</small></span>
+        <small>${separator([d.source==='all' && escape(agentLabels[s.source]),s.errorCount && `<span class="failed-count">${countText(s.errorCount,'failure','failures','次失败')}</span>`,escape(baseName(s.cwd)),escape(s.model),date(s.updatedAt),s.toolCount && countText(s.toolCount, 'tool call', 'tool calls', '次工具调用'),s.skillCount && countText(s.skillCount, 'skill', 'skills', '种技能'),s.archived?tr('Archived', '已归档'):''])}</small></span>
         ${has(s.totals?.total_tokens) ? `<span class="amount" title="${tr('Full session', '完整会话')} · ${tokenText(s.totals.total_tokens)}">${compact(s.totals.total_tokens)} <small>${tr(s.totals.total_tokens === 1 ? 'token' : 'tokens', 'Token')}</small></span>` : ''}${chevron}</button>`).join('')}</div>
         ${d.sessions.length < count ? `<button class="link more" data-action="more-sessions">${tr('Load more sessions', '加载更多会话')}</button>`:''}` : empty(tr('No matching sessions', '没有匹配的会话'),tr('Try changing the filters above.', '可调整上面的筛选条件。'))}
+      ${d.diagnostics?.unreadable ? `<p class="note">${tr('Skipped unreadable logs','跳过无法解析的日志')} · ${fmt(d.diagnostics.unreadable)}</p>` : ''}
       ${d.diagnostics?.limited ? `<p class="note">${tr(`Scanned only the latest ${countText(d.diagnostics.limited, 'log file', 'log files', '个日志文件')}.`, `仅扫描最近 ${fmt(d.diagnostics.limited)} 个日志文件。`)}</p>`:''}
       ${count && d.composition?.length ? `<details class="supplement"><summary>${tr('Text breakdown for full sessions', '会话文本组成（按完整会话统计）')}</summary>${composition(d.composition)}</details>` : ''}
     </section>`;
@@ -107,7 +133,7 @@ function overview(d) {
 function sessionView(d) {
   const s=d.session;
   const inOverview = state.tab === 'overview';
-  const parts = [escape(s.model),date(s.createdAt),s.turnCount && countText(s.turnCount, 'turn', 'turns', '轮对话'),s.archived?tr('Archived', '已归档'):''];
+  const parts = [s.source && s.source!=='codex' && escape(agentLabels[s.source]),escape(s.model),date(s.createdAt),s.turnCount && countText(s.turnCount, 'turn', 'turns', '轮对话'),s.archived?tr('Archived', '已归档'):''];
   return `<div class="intro">
     <h1 title="${escape(s.title)}">${inOverview ? escape(asTitle(s)) : navLabel[state.tab]()}</h1>
     <div class="session-meta">${inOverview ? separator(parts) : `<button class="back-title truncate" data-action="tab" data-tab="overview">${escape(asTitle(s))}</button>`}
@@ -159,6 +185,17 @@ function skillDetail(c,d) {
   </div>`;
 }
 
+function slowTools(tools) {
+  const measured = tools.filter(c=>Number.isFinite(c.durationMs)).sort((a,b)=>b.durationMs-a.durationMs);
+  if (!measured.length) return '';
+  return `<details class="supplement slow-tools"><summary>${tr('Slowest calls','最慢调用')} · ${duration(measured[0].durationMs)}</summary>
+    ${measured.slice(0,5).map(c=>`<button class="row" data-action="slow-call" data-id="${escape(c.id)}">
+      <span class="row-text"><strong class="truncate">${escape(toolLabel(c))}</strong>
+      <small>${separator([time(c.startedAt || c.recordedAt),c.durationSource==='record_interval' && tr('Log interval','记录间隔')])}</small></span>
+      ${statusBadge(c.status)}<b>${duration(c.durationMs)}</b>${chevron}</button>`).join('')}
+    <p class="note">${tr('Calls with timing','有计时的调用')} · ${fmt(measured.length)} / ${fmt(tools.length)}</p>
+  </details>`;
+}
 function activity(d,tools,skills,errors) {
   if (!d.calls.length) return '';
   const groups = groupCounts(tools);
@@ -169,6 +206,7 @@ function activity(d,tools,skills,errors) {
       ${errors.length ? `<button class="link issue" data-action="errors">${icon('CircleAlert',15)}${countText(errors.length, 'failure', 'failures', '次失败')}</button>` : ''}
       <button class="link" data-action="all-calls">${tr('All records', '全部记录')} ${chevron}</button></div>
       ${ranks || `<button class="row" data-action="all-calls">${tr('View ', '查看 ')}${countText(d.calls.length, 'call record', 'call records', '条调用记录')} ${chevron}</button>`}
+      ${slowTools(tools)}
     </section>`;
   const skillList = `<section class="skills"><div class="line-head"><h2>${tr('Skill reads', '技能读取')}</h2>${skills.length ? `<button class="link" data-action="skills">${tr('', '共 ')}${countText(skills.reduce((a,b)=>a+b.n,0), 'read', 'reads', '次')} ${chevron}</button>`:''}</div>
       ${skills.slice(0,compactPanel.matches?3:5).map(skillRow).join('') || `<p class="note">${tr('No explicit skill reads found.', '未发现明确的技能读取记录。')}</p>`}
@@ -281,6 +319,7 @@ const previewLabels = new Map([
 function filteredCalls(d) {
   const query = state.traceTool.trim().toLowerCase();
   return d.calls.filter(c =>
+    (!state.traceCall || c.id===state.traceCall) &&
     (!state.traceStatus || c.status===state.traceStatus) &&
     (!state.traceTurn || c.turnId===state.traceTurn) &&
     (!state.traceName || (c.name || c.id)===state.traceName) &&
@@ -318,10 +357,10 @@ function traceView(d) {
         <span class="elapsed">${has(c.durationMs)?`${duration(c.durationMs)}${c.durationSource==='record_interval'?`<small>${tr('Log interval', '记录间隔')}</small>`:''}`:''}</span>
         <span>${statusBadge(c.status)}</span>${chevron}
       </button>
-      ${open ? `<div class="trace-detail">${skillDetail(c,d)}${parent ? `<div>${tr('Parent call', '父调用')} <code>${escape(c.parentCallId)}</code></div>`:''}${callBody(c.id)}</div>`:''}
+      ${open ? `<div class="trace-detail">${c.pairing==='position'?`<p class="note">${tr('Result matched by order within this batch.','本批调用没有独立 ID，结果按顺序匹配。')}</p>`:''}${skillDetail(c,d)}${parent ? `<div>${tr('Parent call', '父调用')} <code>${escape(c.parentCallId)}</code></div>`:''}${callBody(c.id)}</div>`:''}
     </div>`;
   }).join('');
-  const filter = state.traceSkill || state.traceName;
+  const filter = state.traceCall ? tr('Selected call','选中的调用') : state.traceSkill || state.traceName;
   return `<section class="trace">
     <div class="filters">${searchInput('trace-search',tr('Search tools or skills', '搜索工具或技能'),state.traceTool)}
       <select id="trace-scope" aria-label="${tr('Call type', '调用分类')}">${options.map(([v,label])=>option(v,label,state.scope)).join('')}</select>

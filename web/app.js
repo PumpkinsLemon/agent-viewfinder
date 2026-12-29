@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 // The host can change its locale while a panel is open. Keep the user's
 // preference separate from the language used for this render.
+// This storage key predates the rename. Keep existing language choices.
 const languageKey = 'codex-context.language';
 function readLanguage() {
   try {
@@ -15,12 +16,14 @@ function readLanguage() {
 let languagePreference = readLanguage();
 let language, fmt, clock, briefClock, calendar, dayLabel, categories, usageLabels, statuses;
 function tr(en, zh) { return language === 'zh-CN' ? zh : en; }
+function brandName() { return tr(appInfo.name, appNameZh); }
 function syncLanguage() {
   const locale = hostContext.locale || navigator.language || navigator.languages?.[0] || 'en';
   const system = /^zh(?:[-_]|$)/i.test(locale) ? 'zh-CN' : 'en';
   const next = languagePreference === 'auto' ? system : languagePreference;
   if (next === language) return false;
   language = document.documentElement.lang = next;
+  document.title = brandName();
   fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format;
   const hhmm = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
   clock = new Intl.DateTimeFormat(language, { ...hhmm, second: '2-digit' }).format;
@@ -72,8 +75,8 @@ const errorMessages = new Map([
   ['No data received yet. Refresh the panel to try again.', '尚未收到面板数据，请使用刷新按钮重试。'],
   ['Failed to fetch', '无法连接本地服务。'],
   ['Unauthorized.', '授权失败，请使用命令行输出的完整地址。'],
-  ['Could not read local Codex session logs.', '无法读取本机 Codex 会话日志。'],
-  ['Session was not found in local Codex logs.', '在本机 Codex 日志中找不到该会话。'],
+  ['Could not read local agent session logs.', '无法读取本机智能体会话日志。'],
+  ['Session was not found in local agent logs.', '在本机智能体日志中找不到该会话。'],
   ['Session was not found.', '找不到该会话。'],
   ['Call was not found.', '找不到该调用。'],
   ['Invalid session_id.', '会话 ID 无效。'],
@@ -83,7 +86,7 @@ const errorMessages = new Map([
 function localizeError(message) { return tr(message, errorMessages.get(message) ?? message); }
 
 const state = {
-  view: 'overview', days: 7, search: '', cwd: '', archived: false,
+  view: 'overview', source:'codex', sort:'recent', days: 7, search: '', cwd: '', archived: false,
   collapsed: false, scope: '', traceSkill: '', traceName: '', metric: 'total_tokens', speedMetric: 'ttft',
   tab: 'overview', traceStatus: '', traceTool: '', traceTurn: '', traceLimit: 100,
   messageKind: '', messageSearch: '', messages: undefined,
@@ -110,7 +113,7 @@ function send(message) { window.parent.postMessage(message, hostOrigin); }
 function hostRequest(method, params = {}) {
   return new Promise((resolve, reject) => {
     const id = `codex-context-ui-${nextRequest++}`;
-    const timeout = setTimeout(() => { pending.delete(id); reject(new Error('The host timed out. Refresh the panel to reconnect.')); }, 15_000);
+    const timeout = setTimeout(() => { pending.delete(id); reject(new Error('The host timed out. Refresh the panel to reconnect.')); }, method==='tools/call' ? 90_000 : 15_000);
     pending.set(id, { resolve, reject, timeout });
     send({ jsonrpc: '2.0', id, method, params });
   });
@@ -135,13 +138,25 @@ function applyHostContext(context) {
   }
 }
 function applyInitial(data) {
+  // Some hosts reuse one side panel for successive tool invocations.
+  // Invalidate requests and expanded call data from the previous session.
+  revision++; messageRevision++;
+  clearTimeout(debounce);
+  resetTrace();
+  state.overview = state.detail = state.fleet = state.messages = undefined;
+  state.boundSession = state.sessionId = state.requestId = state.messageError = undefined;
+  state.cwd = state.search = state.messageKind = state.messageSearch = '';
+  state.metric='total_tokens'; state.speedMetric='ttft'; state.days=7; state.sort='recent'; state.archived=false;
+  state.callDetails.clear(); state.callErrors.clear();
+  $('session-info')?.close();
+  window.scrollTo(0,0);
   if (data?.view === 'session') {
-    state.boundSession = state.sessionId = data.session.id; state.view = 'session'; state.detail = data; state.tab = 'overview';
+    state.source=data.session.source || 'codex'; if (state.source!=='codex') state.days=0; state.boundSession = state.sessionId = data.session.id; state.view = 'session'; state.detail = data; state.tab = 'overview';
     state.fleet = undefined; state.error = undefined; state.busy = false;
     render();
   } else if (data?.view === 'overview') {
     state.view = 'overview'; state.overview = data; state.error = undefined; state.busy = false;
-    state.days = data.days; render();
+    state.source=data.source || 'codex'; state.sort=data.sort || 'recent'; state.days = data.days; render();
   }
 }
 if (embedded) window.addEventListener('message', event => {
@@ -159,7 +174,7 @@ if (embedded) window.addEventListener('message', event => {
     }
   } else if (message.method === 'ui/notifications/tool-result') {
     const data = message.params?.structuredContent;
-    if (!initialResultReceived && ['session', 'overview'].includes(data?.view)) {
+    if (!stopped && ['session', 'overview'].includes(data?.view)) {
       initialResultReceived = true; applyInitial(data);
     }
   } else if (message.method === 'ui/notifications/host-context-changed') {
@@ -225,9 +240,20 @@ function render() {
   }
 }
 function resetTrace() {
-  state.traceTurn = state.traceTool = state.traceName = state.traceSkill = state.traceStatus = state.scope = '';
+  state.traceCall = state.traceTurn = state.traceTool = state.traceName = state.traceSkill = state.traceStatus = state.scope = '';
   state.traceLimit = 100;
   state.expanded.clear();
+}
+
+async function switchSource(source) {
+  clearTimeout(debounce);
+  if (source==='current') return;
+  if (source!=='codex' && state.source!=='all') state.days=0;
+  state.source=source; state.search=''; state.cwd=''; state.metric='total_tokens';
+  state.requestId=undefined;
+  if (!embedded) history.replaceState(null,'',location.pathname + location.search);
+  window.scrollTo(0,0);
+  await loadOverview();
 }
 
 async function loadOverview({ append = false, quiet = false } = {}) {
@@ -235,10 +261,11 @@ async function loadOverview({ append = false, quiet = false } = {}) {
   state.view = 'overview'; state.busy = true; state.error = undefined;
   if (!quiet) render();
   try {
-    const data = await api('context_overview', { days: state.days, search: state.search, ...(state.cwd ? { cwd: state.cwd } : {}), archived: state.archived, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(append ? { offset: state.overview.sessions.length } : {}) });
+    const origin = state.source === 'auto' ? {} : {source:state.source,days:state.days};
+    const data = await api('context_overview', { ...origin, sort:state.sort, search: state.search, ...(state.cwd ? { cwd: state.cwd } : {}), archived: state.archived, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(append ? { offset: state.overview.sessions.length } : {}) });
     if (current !== revision || quiet && reading(true)) return;
-    if (append) data.sessions = [...state.overview.sessions, ...data.sessions];
-    state.overview = data;
+    if (append) data.sessions = [...new Map([...state.overview.sessions, ...data.sessions].map(row=>[row.id,row])).values()];
+    state.source=data.source; state.days=data.days; state.overview = data;
   } catch (error) { if (current === revision) state.error = error.message; }
   finally { if (current === revision) { state.busy = false; if (!quiet || !reading()) render(); } }
 }
@@ -265,9 +292,10 @@ async function openSession(id, { quiet = false } = {}) {
     const data = await api('context_session', { session_id: id });
     if (current !== revision || quiet && reading(true)) return;
     state.detail = data;
+    if (!state.overview) { state.source=data.session.source || 'codex'; if (state.source!=='codex') state.days=0; }
     if (!embedded) try { history.replaceState(null, '', `#session=${encodeURIComponent(id)}`); } catch { /* Optional navigation state. */ }
     if (!quiet && embedded && hostCapabilities.updateModelContext) void hostRequest('ui/update-model-context', { structuredContent: { session_id: id, view: 'context', title: data.session.title } }).catch(() => {});
-    if (same && state.tab === 'resources') void loadFleet(id);
+    if (same && state.tab === 'resources' && data.session.source==='codex') void loadFleet(id);
     if (same) {
       state.callDetails.clear();
       state.callErrors.clear();
@@ -317,9 +345,10 @@ function navigate(tab) {
   render();
   window.scrollTo(0, 0);
   if (tab === 'messages') void loadMessages();
-  if (tab === 'resources' && !state.fleet) void loadFleet(state.detail.session.id);
+  if (tab === 'resources' && !state.fleet && state.detail?.session.source==='codex') void loadFleet(state.detail.session.id);
 }
 const jumpFilters = {
+  'slow-call': id => state.traceCall = id,
   'trace-turn': id => state.traceTurn = id,
   tool: id => state.traceName = id,
   skill: id => state.traceSkill = id,
@@ -335,7 +364,8 @@ root.addEventListener('click', async event => {
   if (!target) return;
   const {action,id,tab,key,days} = target.dataset;
   if (['tab','bound','request','open-session','project','home','range','refresh','reset-trace'].includes(action)) clearTimeout(debounce);
-  if (action === 'sidebar') { state.collapsed = !state.collapsed; render(); }
+  if (action === 'source') await switchSource(id);
+  else if (action === 'sidebar') { state.collapsed = !state.collapsed; render(); }
   else if (action === 'info') $('session-info').showModal();
   else if (action === 'close') $('session-info').close();
   else if (action === 'refresh') await refresh();
@@ -371,7 +401,7 @@ root.addEventListener('click', async event => {
     resetTrace();
     jumpFilters[action](id);
     navigate('trace');
-    if (['skill','errors'].includes(action)) {
+    if (['skill','errors','slow-call'].includes(action)) {
       const first = filteredCalls(state.detail)[0];
       if (first) await expandCall(first.id);
     }
@@ -393,10 +423,13 @@ root.addEventListener('change', async event => {
     return;
   }
   if (event.target.type !== 'search') clearTimeout(debounce);
-  if (id === 'project-filter') { state.cwd = value; await loadOverview(); }
+  if (id === 'source-filter') await switchSource(value);
+  else if (id === 'session-sort') { state.sort=value; await loadOverview(); }
+  else if (id === 'project-filter') { state.cwd = value; await loadOverview(); }
   else if (id === 'archive-filter') { state.archived = checked; await loadOverview(); }
   else if (id === 'message-kind') { state.messageKind = value; await loadMessages(); }
   else if (id.startsWith('trace-') && event.target instanceof HTMLSelectElement) {
+    state.traceCall='';
     if (id === 'trace-status') state.traceStatus = value;
     if (id === 'trace-turn') state.traceTurn = value;
     if (id === 'trace-scope') { state.scope = value; state.traceName = state.traceSkill = ''; }
@@ -408,7 +441,7 @@ root.addEventListener('input', event => {
   clearTimeout(debounce);
   const {id,value} = event.target;
   if (id === 'session-search') { state.search = value; debounce = setTimeout(loadOverview, 220); }
-  else if (id === 'trace-search') { state.traceTool = value; state.traceLimit = 100; debounce = setTimeout(render,150); }
+  else if (id === 'trace-search') { state.traceCall=''; state.traceTool = value; state.traceLimit = 100; debounce = setTimeout(render,150); }
   else if (id === 'message-search') { state.messageSearch = value; debounce = setTimeout(loadMessages,220); }
 });
 
@@ -424,9 +457,9 @@ const poll = setInterval(() => {
 if (embedded) {
   render();
   try {
-    const result = await hostRequest('ui/initialize', { appInfo: { name: 'Codex Context', version: '0.4.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }, protocolVersion: '2026-01-26' });
+    const result = await hostRequest('ui/initialize', { appInfo, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }, protocolVersion: '2026-01-26' });
     hostCapabilities = result.hostCapabilities ?? {};
-    if (/desktop/i.test(result.hostInfo?.name ?? '') && /^\d{2}\.\d+\.\d+$/.test(result.hostInfo?.version ?? '')) {
+    if (/codex.*desktop/i.test(result.hostInfo?.name ?? '') && /^\d{2}\.\d+\.\d+$/.test(result.hostInfo?.version ?? '')) {
       const version = result.hostInfo.version.split('.').map(Number);
       const minimum = [26, 928, 20710];
       const firstDifference = version.findIndex((v, i) => v !== minimum[i]);
@@ -442,5 +475,9 @@ if (embedded) {
 } else {
   const sessionId = new URLSearchParams(location.hash.slice(1)).get('session');
   if (sessionId) await openSession(sessionId);
-  else await loadOverview();
+  else {
+    state.source=new URLSearchParams(location.search).get('source') || 'auto';
+    if (!['auto','codex'].includes(state.source)) state.days=0;
+    await loadOverview();
+  }
 }

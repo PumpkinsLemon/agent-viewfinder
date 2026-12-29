@@ -12,7 +12,7 @@ for (const file of files) {
   await copyFile(path.join(root, file), target);
 }
 const catalog = {
-  name: 'codex-context-local',
+  name: 'agent-viewfinder-local',
   interface: { displayName: `${manifest.extensions['com.openai'].interface.displayName} · 本地开发` },
   plugins: [{
     name: manifest.name, source: { source: 'local', path: `./plugins/${manifest.name}` },

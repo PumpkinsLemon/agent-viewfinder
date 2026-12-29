@@ -10,7 +10,7 @@ import { zipFiles } from './zip.mjs';
 const {manifest,files} = await validatePlugin({syntax:false});
 const {version, description, license, repository} = manifest;
 const {displayName} = manifest.extensions['com.openai'].interface;
-const name = 'agent-viewfinder';
+const name = manifest.name;
 const output = join(root,'dist');
 await mkdir(output,{recursive:true});
 const dir = await mkdtemp(join(output,'.viewfinder-'));

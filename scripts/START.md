@@ -10,7 +10,7 @@ Choose your client below. Run commands from the unzipped folder with Node.js 20+
 | Antigravity App · 无需 CLI | Copy the whole folder into `~/.gemini/config/plugins/` and reopen the app. 将整个文件夹放入该目录并重新打开，在对话旁点 **＋ → Plugins → Agent Viewfinder**。 |
 | Antigravity CLI | `agy plugin install .` |
 | Gemini CLI | `gemini extensions install .` |
-| Codex | `codex plugin marketplace add . && codex plugin add codex-context@viewfinder-local` |
+| Codex | `codex plugin marketplace add . && codex plugin add agent-viewfinder@viewfinder-local` |
 | Other local MCP host · 其他本机 MCP 客户端 | `node /absolute/path/to/agent-viewfinder/server/index.mjs` (stdio) |
 | Optional local browser · 可选浏览器 | `node cli.mjs serve` |
 

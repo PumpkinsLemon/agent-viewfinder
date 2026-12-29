@@ -13,7 +13,7 @@ for (const file of files) {
 }
 const catalog = {
   name: 'codex-context-local',
-  interface: { displayName: 'Codex Context · 本地开发' },
+  interface: { displayName: `${manifest.extensions['com.openai'].interface.displayName} · 本地开发` },
   plugins: [{
     name: manifest.name, source: { source: 'local', path: `./plugins/${manifest.name}` },
     policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: manifest.extensions['com.openai'].interface.category,
@@ -22,4 +22,4 @@ const catalog = {
 const catalogPath = path.join(destination, '.agents', 'plugins', 'marketplace.json');
 await mkdir(path.dirname(catalogPath), { recursive: true });
 await writeFile(catalogPath, JSON.stringify(catalog, null, 2) + '\n');
-console.log(`Created ${catalogPath}\n\nTo install:\n  codex plugin marketplace add ./dist/marketplace\n  codex plugin add codex-context@codex-context-local`);
+console.log(`Created ${catalogPath}\n\nTo install:\n  codex plugin marketplace add ./dist/marketplace\n  codex plugin add ${manifest.name}@${catalog.name}`);

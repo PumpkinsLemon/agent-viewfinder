@@ -21,12 +21,29 @@ export async function validatePlugin({ syntax = true } = {}) {
   assert.equal(manifest.version, legacy.version); assert.equal(manifest.version, pkg.version);
   assert.deepEqual(manifest.extensions['com.openai'].interface, legacy.interface);
   assert.equal(manifest.extensions['com.openai'].requires_local_executor, true);
+  const {displayName, defaultPrompt} = legacy.interface;
+  assert.ok(displayName?.trim() && defaultPrompt.includes(displayName));
+  // The public marketplace lives only in a checkout, outside distributed ZIPs.
+  const catalog = await json('.agents/plugins/marketplace.json').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (catalog) {
+    assert.equal(catalog.interface.displayName, displayName);
+    assert.ok(catalog.plugins.some(plugin => plugin.name === manifest.name));
+  }
+  for (const guide of ['README.md', 'README.zh-CN.md']) {
+    const markdown = await readFile(path.join(root,guide),'utf8');
+    assert.ok(markdown.split('</h1>')[0].includes(displayName), guide);
+    for (const [,asset] of markdown.matchAll(/!\[[^\]]*\]\(\.\/(assets\/[^)]+)\)/g)) {
+      assert.ok(files.includes(asset), `Missing image in ${guide}: ${asset}`);
+    }
+  }
   assert.ok([...legacy.interface.shortDescription].length <= 30);
   for (const key of ['logo', 'composerIcon']) await access(path.join(root, legacy.interface[key]));
-  const server = mcp.mcpServers['codex-context'];
+  const server = mcp.mcpServers[manifest.name];
   assert.equal(server.type, 'stdio'); assert.equal(server.command, 'node');
   const { type, ...compatible } = server;
-  assert.deepEqual(compatible, legacyMcp.mcpServers['codex-context']);
+  assert.deepEqual(compatible, legacyMcp.mcpServers[manifest.name]);
   for (const arg of server.args) await access(arg.replace('${PLUGIN_ROOT}', root));
   assert.equal(legacy.mcpServers, './.mcp.json'); assert.equal(legacy.skills, './skills/');
   const skills = files.filter(f => /^skills\/[^/]+\/SKILL\.md$/.test(f));

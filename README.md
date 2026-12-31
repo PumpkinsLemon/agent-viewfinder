@@ -1,106 +1,147 @@
-<p align="center">
-  <img src="./assets/icon.svg" width="64" height="64" alt="">
-</p>
-
 <h1 align="center">Agent Viewfinder</h1>
 
 <p align="center">
-  Compare local coding agents by token usage, then open a session to see which calls failed or took the longest.
+  <strong>Which request used the most tokens? Which command failed?</strong><br>
+  Inspect local sessions in Codex, Claude Code, Antigravity and Gemini CLI.
 </p>
 
 <p align="center">
-  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a> · <a href="https://github.com/PumpkinsLemon/agent-viewfinder/releases/latest">Latest release</a>
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#try-the-demo">Demo</a> ·
+  <a href="https://github.com/PumpkinsLemon/agent-viewfinder/releases/download/v0.6.0/agent-viewfinder-0.6.0-universal.zip">Download ZIP</a> ·
+  <a href="./README.zh-CN.md">中文</a>
 </p>
 
-## Quick start
+![A sample build session with 2,750 tokens. Inspect the failed command, a skill read and usage across five local sources.](./assets/walkthrough-en.gif)
 
-**Use the client you already have.** The universal ZIP includes adapters for Claude Code, Antigravity App and CLI, Gemini CLI, and Codex. Each host launches the same local, read-only tools on demand. There is no background app, shell hook, account connection or separate web server to manage.
+The sample session used **2,750 tokens** across two requests. Select **1 failure** to find the command behind it. After 3 seconds, `npm run build` exited with code 1 and reported `Build failed: missing export`.
 
-Download and unzip the [**universal package**](https://github.com/PumpkinsLemon/agent-viewfinder/releases/download/v0.6.0/agent-viewfinder-0.6.0-universal.zip). Open a terminal in the extracted `agent-viewfinder` folder with Node.js 20+ on your PATH. Choose **one** route below. If you have the source checkout, run `npm run universal` first and use `dist/agent-viewfinder`.
+## Install
 
-| Your client | How to use it |
-| --- | --- |
-| [Claude Code](https://code.claude.com/docs/en/plugins-reference) | Run `claude --plugin-dir .` for one session. From a project use the full plugin path instead of `.`. Ask for this chat's token usage or invoke `/agent-viewfinder:context`. |
-| [Antigravity App](https://antigravity.google/docs/plugins/) | Put the entire unzipped folder in `~/.gemini/config/plugins/` or in the project's `.agents/plugins/` and reopen the app. In a conversation choose **+ → Plugins → Agent Viewfinder**. Use the left sidebar's **Plugins** for a full overview. No CLI is required for a manual install. |
-| [Antigravity CLI](https://antigravity.google/docs/mcp-apps/) | Run `agy plugin install .` once. In a new conversation check `/mcp` and ask for recent usage. The CLI and desktop app share a plugin folder. |
-| [Gemini CLI](https://geminicli.com/docs/extensions/reference/) | Run `gemini extensions install .`, review the permissions and start a new session. Check `gemini mcp list` for **viewfinder**. |
-| Codex | Run `codex plugin marketplace add .` then `codex plugin add agent-viewfinder@viewfinder-local` if you haven't already installed Agent Viewfinder. |
-| Other local MCP clients | Configure stdio using the [example below](#reference). The host can query supported sources. Reading a new client's own logs requires a compatible parser. |
+Use **Node.js 20+** and the client you already have. No npm install, extra API key or background app required. The plugin reads [local logs](#privacy) on demand.
 
-To keep the plugin across Claude Code sessions, choose a stable folder and run `claude plugin install agent-viewfinder --marketplace ./` there. In Claude Code you can also run `/plugin install agent-viewfinder --marketplace ./` from that folder. On older versions, use `claude plugin marketplace add ./` followed by `claude plugin install agent-viewfinder@viewfinder-local`. Review any folder trust prompt before continuing.
-
-> Show my recent sessions with Agent Viewfinder. Which tool calls failed?
-
-Terminals receive text. Hosts with MCP Apps can show an interactive view. If the host doesn't provide a reliable ID, choose a session from the list. The plugin never treats the most recently modified file as your current chat. The server can read other supported sources when asked. Only connect it to a client you trust. See [Privacy](#privacy).
-
-### Install directly from GitHub in Codex
-
-To install from the GitHub marketplace, run these commands once. Skip this step if you installed the universal package.
+### Codex
 
 ```sh
 codex plugin marketplace add PumpkinsLemon/agent-viewfinder
 codex plugin add agent-viewfinder@pumpkinslemon-plugins
 ```
 
-In the Codex desktop app, open a local chat and send this message.
+In Codex Desktop, ask **“Open Agent Viewfinder for this chat.”** The panel opens beside the conversation. If the client doesn't provide a session ID, pick the chat from the list.
 
-> Open Agent Viewfinder for this chat.
+### Claude Code, Antigravity and Gemini CLI
 
-The **Agent Viewfinder** panel opens beside the conversation. If you see a session list, choose your chat. If Codex hasn't picked up the plugin yet, restart the app.
+[**Download the universal ZIP for v0.6.0**](https://github.com/PumpkinsLemon/agent-viewfinder/releases/download/v0.6.0/agent-viewfinder-0.6.0-universal.zip). Extract the entire `agent-viewfinder` folder, including hidden directories. Run the command for your client **inside that folder**. You don't need Codex.
 
-## Compare agents
+<details>
+<summary><strong>Claude Code</strong> · One session or a permanent install</summary>
 
-> Open Agent Viewfinder and compare usage across all agents.
+Load the plugin for one session. Then run `/agent-viewfinder:context`.
 
-![Agent Viewfinder comparing token usage across five simulated agent sources](./assets/agents-en.png)
+```sh
+claude --plugin-dir .
+```
 
-*Seven days of simulated activity. Each row opens the sessions for that agent.*
+To launch from your project, replace `.` with the absolute path to the extracted folder. For a persistent install, keep the folder in a stable location and run this command inside it. Keep the trailing slash.
 
-Use the agent menu in the toolbar to switch between detected sources. **All agents** compares requests with recorded totals for the selected period. Select an agent to see its sessions. Sort full sessions by tokens, calls or failures, then expand **Slowest calls** to open a specific call. Some durations measure the interval between log entries. Parallel calls can overlap.
+```sh
+claude plugin install agent-viewfinder --marketplace ./
+```
 
-| Source | Local transcripts | Coverage |
-| --- | --- | --- |
-| Codex | `~/.codex/sessions` and archives | Current thread, usage, tools, skills and reported timing |
-| Antigravity and Antigravity CLI | `~/.gemini/{antigravity,antigravity-cli}/brain/<id>/.system_generated/logs/` | Reads one transcript per conversation, preferring `transcript_full.jsonl` over `transcript.jsonl`. Input combines fresh and cached tokens. Total adds output. Complete tool batches are matched by position and labeled accordingly. |
-| Claude Code (experimental) | `~/.claude/projects/<project>/*.jsonl` | Message IDs deduplicate usage. Input includes cache reads and writes. |
-| Gemini CLI (experimental) | `~/.gemini/tmp/<project>/chats/session-*.json[l]` | Recorded token fields and tool calls. Files over 64 MiB are skipped. |
+Older clients can use `claude plugin marketplace add ./` followed by `claude plugin install agent-viewfinder@viewfinder-local`. Review the folder before accepting any trust prompt. [Plugin reference](https://code.claude.com/docs/en/plugins-reference)
 
-A [local browser](#browser-and-cli) is optional for terminal users who want the same charts. Token definitions vary across providers. Missing first-token timing stays blank. Use `node cli.mjs summary --source antigravity-cli` for a local summary.
+</details>
 
-## Choose your language
+<details>
+<summary><strong>Antigravity App</strong> · Open a side panel without the CLI</summary>
 
-Use the globe in the toolbar to switch between **English**, **简体中文**, and **System**. The panel remembers your choice when local storage is available. Messages and tool output stay in their original language.
+Copy the whole `agent-viewfinder` folder into `~/.gemini/config/plugins/`. Reopen the app and choose **+ → Plugins → Agent Viewfinder** beside a chat. Open **Plugins** in the left sidebar for the full overview.
 
-**System** is the default. It uses the host app's language when available, then falls back to your browser or system language. Chinese locales use Simplified Chinese. All other locales use English.
+For one project, place the folder in that project's `.agents/plugins/`. The App and CLI share the global plugin directory. Choose one installation method. [Plugin guide](https://antigravity.google/docs/plugins/)
 
-## Walk through a session
+</details>
 
-![Two requests, 2,750 tokens, four tool calls, one failure and one skill read](./assets/preview-en.png)
+<details>
+<summary><strong>Antigravity CLI</strong> · Install with agy</summary>
 
-*This simulated Codex session investigates a failed build.*
+```sh
+agy plugin install .
+```
 
-Why does the screenshot show **2,750 tokens** but only **1.5%** context usage? The session total adds up both requests (1,100 + 1,650). Context usage compares the latest input (1,500 tokens) with the recorded window size (100,000 tokens).
+Start a new chat and check `/mcp`. [MCP Apps guide](https://antigravity.google/docs/mcp-apps/)
 
-| What do you want to know? | Where to look |
+</details>
+
+<details>
+<summary><strong>Gemini CLI</strong> · Install the extension</summary>
+
+```sh
+gemini extensions install .
+```
+
+Review the permissions and start a new session. Check `gemini mcp list` for **viewfinder**. [Extension guide](https://geminicli.com/docs/extensions/reference/)
+
+</details>
+
+Terminals return text. In any supported client, try **“Use Agent Viewfinder to show my recent sessions. Which calls failed?”** Claude Code and Gemini CLI log parsing is experimental.
+
+## Try the demo
+
+Explore a failed build with **synthetic logs**. You only need Git and Node.js 20+. The demo reads a temporary sample workspace and starts a local browser view. It leaves your own agent history alone.
+
+```sh
+git clone --depth 1 https://github.com/PumpkinsLemon/agent-viewfinder.git
+cd agent-viewfinder
+node examples/demo.mjs en
+```
+
+Open the full address printed in the terminal. Keep it private. The command sets the sample language. Use the globe in the panel to change the interface language. Press **Ctrl+C** to stop. The demo script is in the repository, separate from the v0.6.0 ZIP.
+
+| Try this | What you’ll see |
 | --- | --- |
-| Which request used more tokens? | Select **Request #2** in **Token usage**. It used 1,500 input and 150 output tokens. Choose **View calls in this turn** to inspect the tool calls. |
-| Why did the build fail? | Click **1 failure**. The failed call opens with exit code `1` and the message `Build failed: missing export`. |
-| How much text did the skill return? | Select **debug-build** under **Skill reads**. The saved output of the `SKILL.md` read measures 5 tokens. The 1,650 tokens shown below it belong to the entire next request. |
+| Select **1 failure** | See the failed command, its duration, exit code and output. |
+| Select **debug-build** under **Skill reads** | The file read returned **5 tokens** of text. The following request used **1,650 tokens** across its entire context. The logs can't assign a cost to that skill. |
+| Open **Response speed** | Compare time to first token and total turn duration. The first turn took **12 s** and the second took **7 s**. |
+| Choose **All agents** | Compare the five sample sources, then open an agent's sessions. |
 
-**Can I see the cost of a skill?** Codex reports usage per request. The logs don't show how many tokens to attribute to a particular skill.
+## Investigate your own sessions
 
-**How quickly did Codex respond?** Select **Response speed** next to the session title or expand it under **Turns**. Compare first-token latency, estimated final answer speed, and total turn duration. Select a row with a chevron to inspect that turn's calls.
+- **See why a turn was slow.** In the session overview, expand **Slowest calls** to inspect a specific command. Calls can overlap. Adding up their durations can overstate the time you waited.
+- **Understand the context window.** The demo used 2,750 tokens over two requests. **Context used** is 1.5% because the last request had 1,500 input tokens in a 100,000-token window.
+- **Compare projects and agents.** Switch sources, filter by project and date, or sort whole sessions by tokens, calls or failures. Providers count tokens differently.
+- **Find the original evidence.** Search **Messages** for a tool result, or open **Session details** for file activity, compaction, model changes and linked agents.
 
-Open **All sessions** to filter sessions by project and compare daily usage over 7 days, 30 days, or all time. Within a session, search **Messages** for a message or tool result. Open **Session details** to inspect context compaction, model changes, file activity, and linked agents.
+<details>
+<summary><strong>View full screenshots of the panel and the multi-agent dashboard</strong></summary>
 
-You can also ask Codex directly, for example, *“Which skills did you read in this chat, and how many times?”*
+![A simulated Codex session showing two requests, usage, tool calls and a skill read](./assets/preview-en.png)
+
+![Seven simulated days of activity across Codex, Claude Code, Antigravity App and CLI, and Gemini CLI](./assets/agents-en.png)
+
+</details>
+
+<details>
+<summary><strong>Which logs can I inspect?</strong></summary>
+
+- **Codex** · `~/.codex/sessions` and archives<br>
+  Current thread, usage, tools, skills and recorded timing.
+- **Antigravity App and CLI** · `~/.gemini/{antigravity,antigravity-cli}/brain/<id>/.system_generated/logs/`<br>
+  Reads one transcript per chat, preferring `transcript_full.jsonl` over `transcript.jsonl`. Input includes fresh and cached tokens. Complete tool batches are matched by position and labeled.
+- **Claude Code (experimental)** · `~/.claude/projects/<project>/*.jsonl`<br>
+  Message IDs deduplicate usage. Input includes cache reads and writes.
+- **Gemini CLI (experimental)** · `~/.gemini/tmp/<project>/chats/session-*.json` or `.jsonl`<br>
+  Recorded token fields and tool calls. Files over 64 MiB are skipped.
+
+The picker lists detected sources. Choose **System**, **English** or **简体中文** with the globe in the toolbar. Your messages and tool output keep their original language.
+
+</details>
 
 <details>
 <summary><strong>How the numbers are calculated</strong></summary>
 
 | Metric | Interpretation |
 | --- | --- |
-| Usage | A turn can contain several model requests. The chart plots requests in order, with gaps for missing values. Session totals use the latest cumulative record when available. Cached input is part of input, and reasoning tokens are part of output. Cache hit rate is cached input divided by input. |
+| Usage | A turn can contain several model requests. The chart plots requests in order, with gaps for missing values. Session totals use the latest cumulative record when available. For Codex, input includes cached input and output includes reasoning tokens. Cache hit rate is cached input divided by input. |
 | Date filters | The 7-day and 30-day summaries group usage by request date. Individual session rows still show the full session. The browser uses its local time zone. |
 | Tool calls | Failed executions count. **All records** also includes orchestration such as `exec` and `wait`, plus host records such as `untrusted_input`. This explains why the record count can exceed the tool count. A result marked **Returned** has no explicit success or failure status. |
 | Skill reads | A successful or returned read of `SKILL.md` counts once per skill name per call. The same skill can appear in several calls. A read alone cannot confirm that the workflow finished. Indirect reads may go undetected. |
@@ -117,7 +158,7 @@ Agent Viewfinder reads log files locally and leaves them unchanged. It has no an
 <details>
 <summary><strong>Log locations and limits</strong></summary>
 
-The default Codex root is `~/.codex`. Claude Code also supports an absolute `CLAUDE_CONFIG_DIR`. Set `CODEX_HOME` to change it or `CONTEXT_CODEX_HOME` to override it for this plugin. The reader looks for `rollout-*.jsonl` under `sessions/` and `archived_sessions/`, plus titles in `session_index.jsonl`. It skips incomplete lines and does not decode encrypted reasoning.
+The default Codex root is `~/.codex`. Set `CODEX_HOME` to move the Codex root, or `CONTEXT_CODEX_HOME` to override it for this plugin. Claude Code also supports an absolute `CLAUDE_CONFIG_DIR`. For Codex, the reader looks for `rollout-*.jsonl` under `sessions/` and `archived_sessions/`, plus titles in `session_index.jsonl`. It skips incomplete lines and does not decode encrypted reasoning.
 
 With the default home, the plugin discovers other sources by filename. It reads their transcripts when requested by source or session ID. A custom Codex home isolates scans to that home. Each source covers up to 2,000 recently modified logs. Indexes stay in process memory. Refreshes reuse unchanged files and resume recent append-only Codex logs. The transcript retains up to 20,000 entries per session and returns up to 80,000 UTF-16 code units per text segment. Set `CONTEXT_TIME_ZONE` to change the default aggregation time zone.
 
@@ -125,7 +166,7 @@ With the default home, the plugin discovers other sources by filename. It reads 
 
 ## Browser and CLI
 
-To try the dashboard without installing the plugin, run the following commands in a terminal.
+To browse **your own history** without installing a plugin, run the commands below. From a source checkout or the extracted universal ZIP, you only need the last line.
 
 ```sh
 git clone https://github.com/PumpkinsLemon/agent-viewfinder.git
@@ -138,6 +179,7 @@ Open the full `127.0.0.1` URL printed in the terminal. Keep it private because i
 From the project directory, you can also choose a log directory and port, list sessions as JSON, or inspect one session by ID.
 
 ```sh
+node cli.mjs serve --source all
 node cli.mjs serve --home /path/to/.codex --port 4321
 node cli.mjs summary --source all
 node cli.mjs summary --session YOUR_SESSION_ID
@@ -145,15 +187,22 @@ node cli.mjs summary --session YOUR_SESSION_ID
 
 ## Reference
 
+To report a problem or [request another log source](https://github.com/PumpkinsLemon/agent-viewfinder/issues/new), share the client, its version and the behavior you expected. Remove private content from examples.
+
 <details>
-<summary><strong>Update an existing installation</strong></summary>
+<summary><strong>Codex updates and local ZIP installs</strong></summary>
 
 ```sh
 codex plugin marketplace upgrade pumpkinslemon-plugins
 codex plugin add agent-viewfinder@pumpkinslemon-plugins
 ```
 
-Reopen the **Agent Viewfinder** tab after updating. Your existing `context_*` calls and language preference still work.
+Reopen **Agent Viewfinder** after updating. If you prefer to install from the universal ZIP, run these commands in the extracted folder instead of registering the GitHub marketplace.
+
+```sh
+codex plugin marketplace add .
+codex plugin add agent-viewfinder@viewfinder-local
+```
 
 </details>
 
@@ -175,7 +224,7 @@ Use a local stdio server and replace the path with the absolute path to your che
 
 | Tool | Purpose |
 | --- | --- |
-| `context_panel` | Open the current session or a specific `session_id`. |
+| `context_panel` | Open a known session or show the session picker. |
 | `context_dashboard` | Open the dashboard for one `source` or use `all` to compare agents. |
 | `context_overview` | Choose a source, filter sessions and sort by activity, tokens, calls or failures. |
 | `context_session` | Inspect usage, turns, events, files, and call summaries. |
@@ -197,7 +246,7 @@ npm run package
 npm run universal
 ```
 
-Use the `-universal.zip` for non-Codex clients. The standard ZIP targets the original plugin format. Both include the bilingual guides. To install a local build, generate a separate marketplace and add it to Codex.
+Use the `-universal.zip` for non-Codex clients. The standard ZIP uses the Codex plugin format. Both include the bilingual guides. To install a local build, generate a separate marketplace and add it to Codex.
 
 ```sh
 npm run marketplace

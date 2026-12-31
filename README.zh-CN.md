@@ -1,106 +1,147 @@
-<p align="center">
-  <img src="./assets/icon.svg" width="64" height="64" alt="">
-</p>
-
-<h1 align="center">Agent 取景器 · Agent Viewfinder</h1>
+<h1 align="center">Agent Viewfinder</h1>
 
 <p align="center">
-  对比不同 Agent 的 Token 用量，点进会话，找出失败或耗时最长的工具调用。
+  <strong>哪次请求最费 Token？哪条命令报错了？</strong><br>
+  用 Agent 取景器查看本机 Codex、Claude Code、Antigravity 和 Gemini CLI 的会话。
 </p>
 
 <p align="center">
-  <a href="./README.md">English</a> · <strong>简体中文</strong> · <a href="https://github.com/PumpkinsLemon/agent-viewfinder/releases/latest">最新版本</a>
+  <a href="#安装"><strong>安装</strong></a> ·
+  <a href="#试用模拟会话">试用</a> ·
+  <a href="https://github.com/PumpkinsLemon/agent-viewfinder/releases/download/v0.6.0/agent-viewfinder-0.6.0-universal.zip">下载通用包</a> ·
+  <a href="./README.md">English</a>
 </p>
 
-## 快速开始
+![一次使用 2,750 个 Token 的模拟会话。依次查看失败命令、技能返回内容和五个本机来源的用量。](./assets/walkthrough-zh-CN.gif)
 
-**只装了一个 Agent 也能用。** 通用包为 Claude Code、Antigravity 桌面版和 CLI、Gemini CLI、Codex 提供各自的入口，按需启动同一套本地只读工具。无需额外安装 Codex，不添加常驻应用、Shell 钩子或开机任务。
+示例里的两次请求共用了 **2,750 个 Token**。点开 **1 次失败**，就能查到 `npm run build` 运行了 3 秒，退出码为 1，报错原文是 `Build failed: missing export`。
 
-下载并解压[通用安装包](https://github.com/PumpkinsLemon/agent-viewfinder/releases/download/v0.6.0/agent-viewfinder-0.6.0-universal.zip)，保留隐藏目录。在解压后的 `agent-viewfinder` 目录打开终端，确认可使用 Node.js 20+，**只选自己使用的客户端**。从源码构建时，先运行 `npm run universal`，然后进入 `dist/agent-viewfinder`。
+## 安装
 
-| 已有客户端 | 使用方法 |
-| --- | --- |
-| [Claude Code](https://code.claude.com/docs/en/plugins-reference) | 执行 `claude --plugin-dir .` 在本次会话加载。从其他项目启动时，把 `.` 换成插件目录的绝对路径。可直接询问用量，或输入 `/agent-viewfinder:context`。 |
-| [Antigravity 桌面版](https://antigravity.google/docs/plugins/) | 将整个 `agent-viewfinder` 文件夹放进 `~/.gemini/config/plugins/`，仅当前项目使用时放进项目的 `.agents/plugins/`。重新打开客户端，从会话侧栏的 **＋ → Plugins → Agent Viewfinder** 打开。左侧 **Plugins** 可打开总览。手动安装无需 CLI。 |
-| [Antigravity CLI](https://antigravity.google/docs/mcp-apps/) | 运行一次 `agy plugin install .`，新会话中用 `/mcp` 检查工具。它与桌面版共享插件目录，装一次即可。 |
-| [Gemini CLI](https://geminicli.com/docs/extensions/reference/) | 执行 `gemini extensions install .`，查看并确认权限后开启新会话。用 `gemini mcp list` 检查 **viewfinder**。 |
-| Codex | 尚未安装时，依次执行 `codex plugin marketplace add .` 和 `codex plugin add agent-viewfinder@viewfinder-local`。 |
-| 其他本机 MCP 客户端 | 按[下方示例](#更多用法)配置 stdio 可查询支持的来源。读取新客户端自己的会话需要对应的日志解析器。 |
+需要 **Node.js 20+**。只选自己用的客户端即可。无需安装 npm 依赖、额外申请 API 密钥或另开常驻应用。插件按需读取[本机日志](#数据与隐私)。
 
-如果想在 Claude Code 里长期使用，把插件放在固定目录，在该目录运行 `claude plugin install agent-viewfinder --marketplace ./`。旧版可依次执行 `claude plugin marketplace add ./` 和 `claude plugin install agent-viewfinder@viewfinder-local`。出现目录信任提示时，先检查内容再决定是否授权。
-
-> 用 Agent 取景器查看最近的会话，哪些工具调用失败了？
-
-终端里直接返回文字，支持 MCP Apps 的客户端可以显示交互面板。宿主未提供可靠的会话 ID 时，从列表选择，不会自动把最近修改的会话当作当前对话。插件可以按要求跨来源读取日志，请只在可信客户端中启用，详见[数据与隐私](#数据与隐私)。
-
-### 在 Codex 中通过 GitHub 安装
-
-通过 GitHub 安装时运行以下命令。已经安装通用包的用户可以跳过这一步。
+### Codex
 
 ```sh
 codex plugin marketplace add PumpkinsLemon/agent-viewfinder
 codex plugin add agent-viewfinder@pumpkinslemon-plugins
 ```
 
-在 Codex 桌面客户端打开一个本地会话，发送下面这句话。
+打开一个本地会话，发送 **「用 Agent 取景器查看当前会话」**。在 Codex 桌面版里，面板会在会话旁打开。如果客户端没有提供会话 ID，从列表中选择即可。
 
-> 用 Agent 取景器查看当前会话。
+### Claude Code、Antigravity 和 Gemini CLI
 
-**Agent 取景器** 会在对话旁打开。英文界面中显示为 **Agent Viewfinder**。如果看到会话列表，选中当前对话即可。首次安装后若插件还没加载，请重启客户端。
+[**下载 v0.6.0 通用安装包**](https://github.com/PumpkinsLemon/agent-viewfinder/releases/download/v0.6.0/agent-viewfinder-0.6.0-universal.zip)。完整解压 `agent-viewfinder` 文件夹，保留隐藏目录。请在**解压后的文件夹内**执行对应命令。无需安装 Codex。
 
-## 对比不同 Agent
+<details>
+<summary><strong>Claude Code</strong> · 临时试用或长期安装</summary>
 
-> 打开 Agent 取景器，对比所有 Agent 的用量。
+只想试一次时，运行下面这条命令，进入 Claude Code 后输入 `/agent-viewfinder:context`。
 
-![Agent 取景器对比五个模拟来源的 Token 用量](./assets/agents-zh-CN.png)
+```sh
+claude --plugin-dir .
+```
 
-*图中展示了七天的模拟数据。点击任意一行即可查看对应的会话。*
+如果在自己的项目里临时试用，把 `.` 换成解压目录的绝对路径。长期使用时，请把文件夹放在固定位置，在该目录运行以下命令，保留末尾的斜杠。
 
-默认查看当前客户端的记录。检测到其他来源时，可从面板顶部切换。选择 **全部 Agent** 对比时间范围内有总量记录的请求，点某个 Agent 查看对应会话。可按完整会话的用量、调用或失败次数排序，展开 **最慢调用** 查看具体参数和结果。部分耗时来自日志时间差，并行调用可能重叠。
+```sh
+claude plugin install agent-viewfinder --marketplace ./
+```
 
-| 来源 | 本机日志 | 统计范围 |
-| --- | --- | --- |
-| Codex | `~/.codex/sessions` 和归档目录 | 当前会话、用量、工具、技能和已记录的响应时间 |
-| Antigravity、Antigravity CLI | `~/.gemini/{antigravity,antigravity-cli}/brain/<id>/.system_generated/logs/` | 每个会话只取一份记录，优先读取 `transcript_full.jsonl`，其次是 `transcript.jsonl`。输入为新增与缓存读取之和，总量再加输出。工具结果仅在整批齐全时按位置匹配，详情中有标记。 |
-| Claude Code（实验） | `~/.claude/projects/<项目>/*.jsonl` | 按消息 ID 去重，输入包含缓存读取与写入。 |
-| Gemini CLI（实验） | `~/.gemini/tmp/<项目>/chats/session-*.json[l]` | 读取记录中的 Token 和调用，跳过超过 64 MiB 的文件。 |
+旧版可依次执行 `claude plugin marketplace add ./` 和 `claude plugin install agent-viewfinder@viewfinder-local`。出现信任提示时，请先检查目录内容。[插件文档](https://code.claude.com/docs/en/plugins-reference)
 
-终端用户如需图表，也可以[在本机浏览器打开](#浏览器和命令行)。不同提供方的 Token 口径可能不同，未记录的首 Token 时间留空。也可用 `node cli.mjs summary --source antigravity-cli` 查看摘要。
+</details>
 
-## 切换界面语言
+<details>
+<summary><strong>Antigravity 桌面版</strong> · 直接打开侧栏，无需命令行</summary>
 
-点击工具栏的地球图标，选择 **简体中文**、**English** 或 **跟随系统**。如果宿主允许本地存储，面板会记住你的选择。会话消息和工具输出始终保留原文。
+将整个 `agent-viewfinder` 文件夹放入 `~/.gemini/config/plugins/`。重启客户端，在会话旁点 **＋ → Plugins → Agent Viewfinder**。左侧 **Plugins** 可打开总览。
 
-默认 **跟随系统**，优先使用宿主应用提供的语言，获取不到时再使用浏览器或系统语言。中文环境显示简体中文，其他语言环境显示英文。
+仅当前项目使用时，把文件夹放进项目的 `.agents/plugins/`。桌面版和 CLI 共享全局插件目录，选一种安装方式即可。[插件文档](https://antigravity.google/docs/plugins/)
 
-## 读懂一次会话
+</details>
 
-![示例会话包含两次请求，共用 2,750 Token，调用四次工具，其中一次失败，并读取了一次技能](./assets/preview.png)
+<details>
+<summary><strong>Antigravity CLI</strong> · 用 agy 安装</summary>
 
-*图中用模拟的 Codex 会话演示如何排查构建失败。*
+```sh
+agy plugin install .
+```
 
-这次会话一共用了 **2,750 Token**，为什么上下文只占 **1.5%**？前者是两次请求的累计用量（1,100 + 1,650），后者只看最近一次请求的输入。这次输入为 1,500 Token，日志记录的上下文窗口为 100,000 Token。
+新开会话，输入 `/mcp` 检查工具。[MCP Apps 文档](https://antigravity.google/docs/mcp-apps/)
 
-| 想查什么 | 操作与结果 |
+</details>
+
+<details>
+<summary><strong>Gemini CLI</strong> · 安装扩展</summary>
+
+```sh
+gemini extensions install .
+```
+
+查看权限后新开会话。用 `gemini mcp list` 检查 **viewfinder**。[扩展文档](https://geminicli.com/docs/extensions/reference/)
+
+</details>
+
+终端会直接返回文字。可以试着问 **「用 Agent 取景器看看我最近的会话，哪些工具调用失败了？」** Claude Code 和 Gemini CLI 的日志解析仍为实验性支持。
+
+## 试用模拟会话
+
+用一次模拟的构建失败试试面板。只需 Git 和 Node.js 20+。演示只读取临时目录里的样例，不会读取你自己的 Agent 历史记录。
+
+```sh
+git clone --depth 1 https://github.com/PumpkinsLemon/agent-viewfinder.git
+cd agent-viewfinder
+node examples/demo.mjs zh-CN
+```
+
+用浏览器打开终端打印的完整地址，请勿分享。命令中的 `zh-CN` 指定样例语言，界面语言可从地球图标切换。用完按 **Ctrl+C** 停止。演示脚本在仓库源码里，v0.6.0 的 ZIP 未包含它。
+
+| 试着点一下 | 能查到什么 |
 | --- | --- |
-| 哪次请求用量更高？ | 在「Token 用量」图上选中 **#2**，可以看到输入 1,500、输出 150。点 **查看本轮调用**，继续排查这一轮做了什么。 |
-| 构建为什么失败？ | 点红色的 **1 次失败**。面板会自动展开失败记录，显示退出码 `1` 和错误信息 `Build failed: missing export`。 |
-| 读取技能带来了多少文本？ | 在「技能读取」里点 **debug-build**。读取 `SKILL.md` 返回的文本共 5 Token。紧随其后的请求用了 1,650 Token，包含那次请求的全部输入和输出。 |
+| **1 次失败** | 查看失败的命令、耗时、退出码和报错原文。 |
+| **技能读取 → debug-build** | 读文件返回的文本占 **5 个 Token**。紧随其后的整次请求用了 **1,650 个 Token**，其中还包含其他上下文，无法据此算出技能费用。 |
+| **响应速度** | 对比首个 Token 延迟和整轮耗时。第一轮用了 **12 秒**，第二轮用了 **7 秒**。 |
+| **全部 Agent** | 对比五个模拟来源，再点进其中一个查看具体会话。 |
 
-**能看到单个技能花了多少钱吗？** 日志按模型请求记录用量，无法把其中一部分准确归给某个技能。面板会单独列出读取返回的文本量。
+## 查看自己的会话
 
-**这轮为什么等了很久？** 点击会话标题旁的 **响应速度**，也可以在 **对话轮次** 下展开同名入口，分别比较首个 Token 延迟、最终回复的输出速度和整轮耗时。点击带箭头的轮次可查看对应的工具调用。
+- **等了很久，时间花在哪儿？** 在会话概览的「工具调用」下展开 **最慢调用**，点进一条查看详情。多个调用可能并行，耗时相加可能超过实际等待时间。
+- **用了 2,750 个 Token，为什么上下文只占 1.5%？** 前者是示例中两次请求的累计用量。后者只看最近一次输入，占 100,000 个 Token 窗口中的 1,500 个。
+- **哪个项目用量最高？** 切换来源，按项目和日期筛选，再按用量、调用或失败次数给会话排序。不同来源的 Token 统计口径可能有差异。
+- **想看当时的原文？** 在「消息记录」里搜索工具输出，或到「会话资料」查看文件活动、上下文压缩、模型切换和智能体关系。
 
-打开 **全部会话**，可以按项目查看近 7 天、近 30 天或全部时间的用量。进入单个会话后，可以在 **消息记录** 中搜索对话和工具输出，在 **会话资料** 中查看上下文压缩、模型切换、文件活动和智能体关系。
+<details>
+<summary><strong>展开查看完整的会话面板和多 Agent 总览</strong></summary>
 
-也可以直接问 Codex「这次对话读了哪些技能？每个技能读了几次？」
+![模拟的 Codex 会话，包含两次请求、工具调用和技能读取](./assets/preview.png)
+
+![七天的模拟数据，涵盖 Codex、Claude Code、Antigravity 桌面版和 CLI、Gemini CLI](./assets/agents-zh-CN.png)
+
+</details>
+
+<details>
+<summary><strong>支持读取哪些日志？</strong></summary>
+
+- **Codex** · `~/.codex/sessions` 和归档目录<br>
+  当前会话、用量、工具、技能和已记录的响应时间。
+- **Antigravity 桌面版和 CLI** · `~/.gemini/{antigravity,antigravity-cli}/brain/<id>/.system_generated/logs/`<br>
+  每个会话只取一份记录，优先读取 `transcript_full.jsonl`，其次是 `transcript.jsonl`。输入包含新增与缓存读取。完整的工具调用批次按位置匹配，详情中有标记。
+- **Claude Code（实验）** · `~/.claude/projects/<项目>/*.jsonl`<br>
+  按消息 ID 去重，输入包含缓存读取与写入。
+- **Gemini CLI（实验）** · `~/.gemini/tmp/<项目>/chats/session-*.json` 或 `.jsonl`<br>
+  读取记录中的 Token 和调用，跳过超过 64 MiB 的文件。
+
+插件会识别本机已有的日志来源。点工具栏的地球图标可切换 **跟随系统**、**简体中文** 和 **English**，会话及工具输出保留原文。
+
+</details>
 
 <details>
 <summary><strong>统计口径与限制</strong></summary>
 
 | 指标 | 统计方式 |
 | --- | --- |
-| Token 用量 | 一轮对话可能包含多次模型请求。图表横轴是请求序号，缺失的数据会显示为断点。会话总量优先采用日志中的最新累计值。缓存输入已包含在输入中，推理 Token 已包含在输出中。缓存命中率等于缓存输入除以总输入。 |
+| Token 用量 | 一轮对话可能包含多次模型请求。图表横轴是请求序号，缺失的数据会显示为断点。会话总量优先采用日志中的最新累计值。Codex 的输入已包含缓存输入，输出已包含推理 Token。缓存命中率等于缓存输入除以总输入。 |
 | 时间范围 | 近 7 天和近 30 天的汇总按请求日期计算。会话列表中每一行仍显示该会话的完整用量。浏览器按本地时区统计。 |
 | 工具调用 | 失败的执行也计一次。「全部记录」还包括 `exec`、`wait` 等编排记录和 `untrusted_input` 等宿主记录，因此条数可能更多。「已返回」表示工具有输出，日志未明确标记成功或失败。 |
 | 技能读取 | 同一次调用里，同名技能只计一次。多次调用可以重复计数。仅统计成功或有返回结果的 `SKILL.md` 读取。间接读取可能漏记，读取文件也无法证明整个技能流程已完成。 |
@@ -125,7 +166,7 @@ Claude Code 支持以绝对路径设置的 `CLAUDE_CONFIG_DIR`。Codex 默认日
 
 ## 浏览器和命令行
 
-想先体验面板，可以直接在终端运行以下命令，无需安装插件。
+想用浏览器查看**自己的会话记录**，请运行以下命令。如果已经克隆仓库或解压通用包，只需在对应目录执行最后一行。
 
 ```sh
 git clone https://github.com/PumpkinsLemon/agent-viewfinder.git
@@ -138,6 +179,7 @@ node cli.mjs serve
 在项目目录中，还可以指定日志目录和端口、输出 JSON 会话摘要，或按 ID 查看某个会话的详情。
 
 ```sh
+node cli.mjs serve --source all
 node cli.mjs serve --home /path/to/.codex --port 4321
 node cli.mjs summary --source all
 node cli.mjs summary --session YOUR_SESSION_ID
@@ -145,15 +187,24 @@ node cli.mjs summary --session YOUR_SESSION_ID
 
 ## 更多用法
 
+遇到问题，或[希望支持其他日志来源](https://github.com/PumpkinsLemon/agent-viewfinder/issues/new)？请说明客户端、版本和预期行为。提交前请移除示例里的私人信息。
+
 <details>
-<summary><strong>更新已安装的插件</strong></summary>
+<summary><strong>更新 Codex 插件或从 ZIP 安装</strong></summary>
 
 ```sh
 codex plugin marketplace upgrade pumpkinslemon-plugins
 codex plugin add agent-viewfinder@pumpkinslemon-plugins
 ```
 
-升级后重新打开 **Agent 取景器** 标签页。原有的 `context_*` 工具调用和语言偏好继续生效。
+升级后重新打开 **Agent 取景器** 标签页。
+
+**Codex** · 如果已经下载通用包，可以在解压目录里运行下面两条命令，无需重复从 GitHub 安装。
+
+```sh
+codex plugin marketplace add .
+codex plugin add agent-viewfinder@viewfinder-local
+```
 
 </details>
 
@@ -197,7 +248,7 @@ npm run package
 npm run universal
 ```
 
-通用包以 `-universal.zip` 结尾，普通包沿用原有插件格式。两者都位于 `dist/`，含中英文说明。如需安装本地开发版，先生成独立的本地插件市场，再将它添加到 Codex。
+通用包以 `-universal.zip` 结尾，普通包使用 Codex 插件格式。两者都位于 `dist/`，含中英文说明。如需安装本地开发版，先生成独立的本地插件市场，再将它添加到 Codex。
 
 ```sh
 npm run marketplace
